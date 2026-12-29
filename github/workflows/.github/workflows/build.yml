@@ -1,0 +1,43 @@
+name: Build METRO CITY
+on: [push, workflow_dispatch]
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container: barichello/godot-ci:4.4.1
+    steps:
+      - uses: actions/checkout@v4
+      - name: Setup
+        run: |
+          mkdir -p $HOME/.local/share/godot $HOME/.config build/web
+          cp -r /root/.local/share/godot/. $HOME/.local/share/godot/
+          cp -r /root/.config/godot $HOME/.config/
+      - name: Import and smoke test
+        shell: bash
+        run: |
+          godot --headless --import
+          godot --headless --quit-after 300 2>&1 | tee run.log
+          ! grep -E "SCRIPT ERROR|Parse Error" run.log
+      - name: Export Web
+        run: godot --headless --export-release Web build/web/index.html
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/web
+      - name: Export APK
+        run: godot --headless --export-debug Android build/metrocity.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: metrocity-apk
+          path: build/metrocity.apk
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.d.outputs.page_url }}
+    steps:
+      - id: d
+        uses: actions/deploy-pages@v4
