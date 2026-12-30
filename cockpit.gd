@@ -92,6 +92,7 @@ func _view(size: Vector2i, painter: Callable) -> SubViewport:
 	var vp := SubViewport.new()
 	vp.size = size
 	vp.disable_3d = true
+	vp.transparent_bg = true
 	add_child(vp)
 	var c := Control.new()
 	c.size = size
@@ -102,11 +103,10 @@ func _view(size: Vector2i, painter: Callable) -> SubViewport:
 func _build_screen() -> void:
 	screen.position = Vector3(0.378, 0.8, 0.66)
 	car.add_child(screen)
-	_quad(Vector3.ZERO, Vector2(0.29, 0.125), Color(0.25, 0.27, 0.3), 1)  # frame
+	_quad(Vector3(-0.18, -0.02, 0.002), Vector2(0.4, 0.05), Color(0.03, 0.035, 0.045), 0)  # bridge to center screen
 	cluster = _view(Vector2i(480, 200), _paint_cluster)
 	_quad(Vector3(0, 0, -0.001), Vector2(0.276, 0.115), Color.WHITE, 2).albedo_texture = cluster.get_texture()
 	var mid := MID  # car center line
-	_quad(mid, Vector2(0.32, 0.2), Color(0.25, 0.27, 0.3), 1)
 	menu = _view(Vector2i(480, 300), _paint_menu)
 	center = _quad(mid + Vector3(0, 0, -0.001), Vector2(0.305, 0.185), Color.WHITE, 2)
 	center.albedo_texture = menu.get_texture()
@@ -130,47 +130,55 @@ func _lift_blacks(model: Node3D) -> void:
 func _text(c: Control, t: String, pos: Vector2, size: int, color := Color.WHITE) -> void:
 	c.draw_string(ThemeDB.fallback_font, pos - Vector2(150, 0), t, HORIZONTAL_ALIGNMENT_CENTER, 300, size, color)
 
+func _panel(c: Control, color: Color) -> void:
+	var s := StyleBoxFlat.new()
+	s.bg_color = color
+	s.set_corner_radius_all(42)
+	c.draw_style_box(s, Rect2(Vector2.ZERO, c.size))
+
 func _dial(c: Control, p: Vector2, value: float, label: String, num: String) -> void:
-	var ink := Color(0.08, 0.1, 0.14)
-	c.draw_circle(p, 70, Color(0.98, 0.99, 1.0))
-	c.draw_arc(p, 70, 0, TAU, 48, Color(0.55, 0.62, 0.72), 3)
+	var accent := Color(0.3, 0.75, 1.0)
+	var end := PI * (0.75 + 1.5 * clampf(value, 0, 1))
+	c.draw_arc(p, 68, PI * 0.75, PI * 2.25, 48, Color(0.25, 0.28, 0.33), 7, true)
+	c.draw_arc(p, 68, PI * 0.75, end, 48, accent, 7, true)
 	for i in 11:
 		var d := Vector2.from_angle(PI * (0.75 + 0.15 * i))
-		c.draw_line(p + d * 58, p + d * 67, ink, 2)
-	c.draw_line(p, p + Vector2.from_angle(PI * (0.75 + 1.5 * clampf(value, 0, 1))) * 56, Color(0.05, 0.4, 0.85), 4)
-	c.draw_circle(p, 6, ink)
-	_text(c, num, p + Vector2(0, 40), 26, ink)
-	_text(c, label, p + Vector2(0, 58), 14, ink)
+		c.draw_line(p + d * 54, p + d * 60, Color(0.65, 0.68, 0.74), 2)
+	c.draw_line(p + Vector2.from_angle(end) * 40, p + Vector2.from_angle(end) * 66, Color.WHITE, 4, true)
+	_text(c, num, p + Vector2(0, 12), 38)
+	_text(c, label, p + Vector2(0, 38), 14, Color(0.6, 0.65, 0.72))
 
 func _paint_cluster(c: Control) -> void:
-	var ink := Color(0.08, 0.1, 0.14)
-	var dim := Color(0.55, 0.6, 0.68)
-	c.draw_rect(Rect2(0, 0, 480, 200), Color(0.8, 0.85, 0.91))
-	_dial(c, Vector2(82, 108), kmh / 220.0, "km/h", "%d" % roundi(kmh))
-	_dial(c, Vector2(398, 108), rpm / 6000.0, "RPM x1000", "%.1f" % (rpm / 1000.0))
+	var dim := Color(0.38, 0.42, 0.48)
+	_panel(c, Color(0.075, 0.09, 0.115))
+	_dial(c, Vector2(84, 108), kmh / 220.0, "km/h", "%d" % roundi(kmh))
+	_dial(c, Vector2(396, 108), rpm / 6000.0, "RPM x1000", "%.1f" % (rpm / 1000.0))
 	for i in 4:
 		var g: String = "PRND"[i]
-		_text(c, g, Vector2(192 + i * 32, 38), 30, Color(0.0, 0.35, 0.8) if g == gear else dim)
+		_text(c, g, Vector2(192 + i * 32, 34), 30, Color.WHITE if g == gear else dim)
+		if g == gear:
+			c.draw_rect(Rect2(182 + i * 32, 41, 20, 3), Color(0.3, 0.75, 1.0))
 	var red: bool = car.handbraking or car.brake > 5.0
-	var body := PackedVector2Array([Vector2(176, 140), Vector2(178, 116), Vector2(205, 108), Vector2(222, 88), Vector2(278, 88), Vector2(300, 112), Vector2(306, 140)])
-	c.draw_colored_polygon(body, Color(0.3, 0.34, 0.4))
-	for x in [204.0, 280.0]:
-		c.draw_circle(Vector2(x, 141), 13, ink)
-	c.draw_rect(Rect2(176, 118, 8, 10), Color(1, 0.1, 0.05) if red else Color(0.5, 0.2, 0.2))
+	var body := PackedVector2Array([Vector2(190, 148), Vector2(193, 118), Vector2(204, 112), Vector2(214, 90), Vector2(266, 90), Vector2(276, 112), Vector2(287, 118), Vector2(290, 148)])
+	c.draw_colored_polygon(body, Color(0.55, 0.59, 0.65))
+	c.draw_colored_polygon(PackedVector2Array([Vector2(211, 111), Vector2(219, 95), Vector2(261, 95), Vector2(269, 111)]), Color(0.1, 0.14, 0.2))
+	for x in [192.0, 270.0]:
+		c.draw_rect(Rect2(x, 146, 18, 10), Color(0.02, 0.02, 0.03))
+		c.draw_rect(Rect2(x + 1, 122, 16, 7), Color(1, 0.12, 0.08) if red else Color(0.45, 0.12, 0.1))
 	var blink := Time.get_ticks_msec() % 700 < 400
-	_text(c, "<<", Vector2(175, 76), 26, Color(0, 0.55, 0.2) if car.steering > 0.12 and blink else dim)
-	_text(c, ">>", Vector2(305, 76), 26, Color(0, 0.55, 0.2) if car.steering < -0.12 and blink else dim)
+	_text(c, "<<", Vector2(178, 72), 28, Color.GREEN if car.steering > 0.12 and blink else dim)
+	_text(c, ">>", Vector2(302, 72), 28, Color.GREEN if car.steering < -0.12 and blink else dim)
 	if red:
-		_text(c, "BRAKE", Vector2(240, 182), 24, Color(0.8, 0.05, 0.05))
+		_text(c, "BRAKE", Vector2(240, 184), 22, Color(1, 0.3, 0.25))
 
 func _paint_menu(c: Control) -> void:
 	var ink := Color(0.1, 0.13, 0.18)
-	c.draw_rect(Rect2(0, 0, 480, 300), Color(0.72, 0.77, 0.83))
+	_panel(c, Color(0.075, 0.09, 0.115))
 	for x in [14.0, 164.0]:
 		c.draw_rect(Rect2(x, 40, 140, 180), Color(0.97, 0.98, 1.0))
 	var f := car.global_basis.z
 	_text(c, ["N", "W", "S", "E"][posmod(roundi(atan2(f.x, f.z) / (PI / 2)) + 2, 4)], Vector2(84, 140), 64, ink)
-	_text(c, "HEADING", Vector2(84, 200), 18, ink)
+	_text(c, "HEADING", Vector2(84, 200), 18, ink)  # live data cards
 	_text(c, Time.get_time_string_from_system().left(5), Vector2(234, 140), 40, ink)
 	_text(c, "TIME", Vector2(234, 200), 18, ink)
 	c.draw_rect(YT, Color.WHITE)
