@@ -57,11 +57,8 @@ func _ready() -> void:
 	rear.setup(car)
 	hud.rev_pressed.connect(func(): rear.manual = not rear.manual)
 	tablet = preload("res://tablet.gd").new()
-	tablet.car = car
-	tablet.rear = rear
-	tablet.hud = hud
 	layer.add_child(tablet)
-	hud.yt_pressed.connect(func(): tablet.open = true)
+	tablet.setup(car, self)
 	_set_quality(0 if OS.get_processor_count() <= 4 else (1 if OS.has_feature("web") else 2))
 
 func _set_quality(q: int) -> void:
@@ -183,9 +180,8 @@ func _process(delta: float) -> void:
 
 # invisible real link lying over the YouTube card (not blocked like a scripted popup)
 func _place_youtube() -> void:
-	hud.rev_on = rear.view.visible
-	hud.yt_rect = car.cockpit.youtube_rect() if hud.interior else Rect2()
 	var r: Rect2 = tablet.link_rect()
+	hud.rev_on = rear.view.visible
 	if not OS.has_feature("web"):
 		return
 	var v := get_viewport().get_visible_rect().size

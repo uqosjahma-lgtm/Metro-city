@@ -4,9 +4,7 @@ signal camera_pressed
 signal quality_pressed
 signal rev_pressed
 var interior := false
-var yt_rect := Rect2()
 var rev_on := false
-signal yt_pressed
 
 var speed := 0.0
 var quality_name := ""
@@ -22,8 +20,7 @@ func _rects() -> Dictionary:
 		"left": Rect2(40, s.y - 200, 160, 160), "right": Rect2(230, s.y - 200, 160, 160),
 		"gas": Rect2(s.x - 200, s.y - 260, 160, 220), "brake": Rect2(s.x - 390, s.y - 200, 160, 160),
 		"hand": Rect2(s.x - 390, s.y - 350, 160, 120),
-		"cam": Rect2(s.x - 150, 20, 130, 80), "rev": Rect2(s.x - 450, 20, 130, 80),
-		"yt": Rect2(yt_rect.position - Vector2(30, 0), yt_rect.size), "gfx": Rect2(s.x - 300, 20, 130, 80)}
+		"cam": Rect2(s.x - 150, 20, 130, 80), "rev": Rect2(s.x - 450, 20, 130, 80), "gfx": Rect2(s.x - 300, 20, 130, 80)}
 
 func _hit(p: Vector2) -> String:
 	var r := _rects()
@@ -40,7 +37,6 @@ func _input(e: InputEvent) -> void:
 			fingers[e.index] = id
 			if id == "cam": camera_pressed.emit()
 			if id == "rev": rev_pressed.emit()
-			if id == "yt": yt_pressed.emit()
 			if id == "gfx": quality_pressed.emit()
 		else:
 			fingers.erase(e.index)
@@ -57,59 +53,72 @@ func steer() -> float:
 func _process(_d: float) -> void:
 	queue_redraw()
 
-func _draw() -> void:
+func _poly(o: Vector2, pts: Array, color: Color) -> void:
+	var out := PackedVector2Array()
+	for p in pts:
+		out.append(o + p)
+	draw_colored_polygon(out, color)
+
+func _draw() -> void:  # frosted-glass buttons with icons
 	var font := ThemeDB.fallback_font
 	var r := _rects()
-	draw_set_transform(Vector2(30, 0))
 	for id in r:
-		if not r[id].has_area() or id == "yt":
-			continue
-		var down: bool = id in fingers.values()
-		var lit: bool = down or (id == "rev" and rev_on)
-		var accent := Color(1.0, 0.25, 0.2) if id in ["brake", "hand"] else (Color(0.25, 0.9, 0.5) if id == "gas" else Color(0.35, 0.7, 1.0))
-		var box: Rect2 = r[id]
+		var down: bool = id in fingers.values() or (id == "rev" and rev_on)
+		var glow := Color(0.3, 0.8, 1.0)
+		if id in ["brake", "hand"]:
+			glow = Color(1.0, 0.25, 0.2)
+		elif id == "rev":
+			glow = Color(1.0, 0.7, 0.15)
+		var box := StyleBoxFlat.new()
+		box.bg_color = Color(0.05, 0.07, 0.11, 0.55)
 		if down:
-			box.position.y += 4
-		var s := StyleBoxFlat.new()
-		s.bg_color = Color(accent, 0.35) if lit else Color(0.08, 0.1, 0.14, 0.45)
-		s.set_corner_radius_all(26)
-		s.set_border_width_all(2)
-		s.border_color = accent if lit else Color(1, 1, 1, 0.28)
-		s.shadow_color = Color(accent, 0.4) if lit else Color(0, 0, 0, 0.3)
-		s.shadow_size = 12
-		draw_style_box(s, box)
-		_icon(id, box.get_center(), font)
+			box.bg_color = Color(glow.r * 0.3, glow.g * 0.3, glow.b * 0.3, 0.7)
+		box.set_corner_radius_all(26)
+		box.set_border_width_all(2)
+		box.border_color = glow if down else Color(1, 1, 1, 0.3)
+		box.shadow_color = Color(glow.r, glow.g, glow.b, 0.45) if down else Color(0, 0, 0, 0.4)
+		box.shadow_size = 12 if down else 7
+		var shift := Vector2(30, 5 if down else 0)
+		draw_set_transform(shift)
+		draw_style_box(box, r[id])
+		var o: Vector2 = r[id].get_center()
+		var ink := glow if down else Color(0.93, 0.95, 1.0)
+		var label := ""
+		match id:
+			"left":
+				_poly(o, [Vector2(-32, 0), Vector2(18, -38), Vector2(18, 38)], ink)
+			"right":
+				_poly(o, [Vector2(32, 0), Vector2(-18, -38), Vector2(-18, 38)], ink)
+			"gas":  # tall ribbed pedal
+				_poly(o, [Vector2(-26, -70), Vector2(26, -70), Vector2(36, 55), Vector2(-36, 55)], ink)
+				for i in 5:
+					draw_line(o + Vector2(-20, -50 + i * 22), o + Vector2(20, -50 + i * 22), Color(0, 0, 0, 0.6), 7)
+				label = "GAS"
+			"brake":
+				_poly(o, [Vector2(-52, -42), Vector2(52, -42), Vector2(44, 18), Vector2(-44, 18)], ink)
+				for i in 3:
+					draw_line(o + Vector2(-36, -27 + i * 16), o + Vector2(36, -27 + i * 16), Color(0, 0, 0, 0.6), 6)
+				label = "BRAKE"
+			"hand":
+				draw_arc(o + Vector2(0, -14), 25, 0, TAU, 32, ink, 4)
+				draw_string(font, o + Vector2(-20, -3), "P", HORIZONTAL_ALIGNMENT_CENTER, 40, 32, ink)
+				label = "H-BRAKE"
+			"cam":
+				draw_rect(Rect2(o + Vector2(-24, -22), Vector2(48, 30)), ink, false, 3)
+				draw_circle(o + Vector2(0, -7), 8, ink)
+				label = "CAM"
+			"rev":
+				draw_string(font, o + Vector2(-20, 4), "R", HORIZONTAL_ALIGNMENT_CENTER, 40, 36, ink)
+				label = "REV"
+			"gfx":
+				for i in 3:
+					draw_rect(Rect2(o + Vector2(-20 + i * 15, -i * 10), Vector2(10, 8 + i * 10)), ink)
+				label = quality_name
+		if label != "":
+			draw_string(font, Vector2(r[id].position.x, r[id].end.y - 9), label, HORIZONTAL_ALIGNMENT_CENTER, r[id].size.x, 20, ink)
 	draw_set_transform(Vector2.ZERO)
 	draw_string(font, Vector2(30, 100), "Jaecoo J8 model by vinishows-1753d1 (Sketchfab), CC BY 4.0, modified", HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
 	draw_string(font, Vector2(30, 60), "%d km/h" % speed, HORIZONTAL_ALIGNMENT_LEFT, -1, 44)
-
-func _icon(id: String, c: Vector2, font: Font) -> void:
-	var w := Color(0.94, 0.96, 1.0)
-	match id:
-		"left", "right":
-			var d := -1.0 if id == "left" else 1.0
-			draw_polyline(PackedVector2Array([c + Vector2(-16 * d, -34), c + Vector2(20 * d, 0), c + Vector2(-16 * d, 34)]), w, 12, true)
-		"gas", "brake":
-			var size := Vector2(56, 130) if id == "gas" else Vector2(100, 70)
-			draw_rect(Rect2(c - size / 2 - Vector2(0, 12), size), w, false, 4)
-			for i in range(1, 5):
-				var y := c.y - 12 - size.y / 2 + size.y * i / 5.0
-				draw_line(Vector2(c.x - size.x / 2 + 9, y), Vector2(c.x + size.x / 2 - 9, y), w, 5)
-			draw_string(font, c + Vector2(-60, size.y / 2 + 14), id.to_upper(), HORIZONTAL_ALIGNMENT_CENTER, 120, 20, w)
-		"hand":
-			draw_arc(c, 26, 0, TAU, 32, w, 4, true)
-			draw_arc(c, 40, PI * 0.75, PI * 1.25, 12, w, 4, true)
-			draw_arc(c, 40, -PI * 0.25, PI * 0.25, 12, w, 4, true)
-			draw_string(font, c + Vector2(-30, 12), "P", HORIZONTAL_ALIGNMENT_CENTER, 60, 34, w)
-		"cam":
-			draw_rect(Rect2(c + Vector2(-32, -18), Vector2(64, 40)), w, false, 4)
-			draw_rect(Rect2(c + Vector2(-12, -27), Vector2(24, 9)), w)
-			draw_arc(c + Vector2(0, 2), 12, 0, TAU, 24, w, 4, true)
-		"rev":
-			draw_arc(c, 27, 0, TAU, 32, w, 4, true)
-			draw_string(font, c + Vector2(-30, 13), "R", HORIZONTAL_ALIGNMENT_CENTER, 60, 36, w)
-		"gfx":
-			draw_string(font, c + Vector2(-60, 10), quality_name, HORIZONTAL_ALIGNMENT_CENTER, 120, 28, w)
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
