@@ -3,7 +3,9 @@ extends Control
 signal camera_pressed
 signal quality_pressed
 signal rev_pressed
+signal rain_pressed
 var interior := false
+var look := Vector2.ZERO  # driver head: yaw, pitch
 var rev_on := false
 
 var speed := 0.0
@@ -20,7 +22,9 @@ func _rects() -> Dictionary:
 		"left": Rect2(40, s.y - 200, 160, 160), "right": Rect2(230, s.y - 200, 160, 160),
 		"gas": Rect2(s.x - 200, s.y - 260, 160, 220), "brake": Rect2(s.x - 390, s.y - 200, 160, 160),
 		"hand": Rect2(s.x - 390, s.y - 350, 160, 120),
-		"cam": Rect2(s.x - 150, 20, 130, 80), "rev": Rect2(s.x - 450, 20, 130, 80), "gfx": Rect2(s.x - 300, 20, 130, 80)}
+		"cam": Rect2(s.x - 150, 20, 130, 80), "rev": Rect2(s.x - 450, 20, 130, 80), "view": Rect2(s.x - 600, 20, 130, 80) if interior and look != Vector2.ZERO else Rect2(),
+		"rain": Rect2(s.x - 750, 20, 130, 80),
+		"gfx": Rect2(s.x - 300, 20, 130, 80)}
 
 func _hit(p: Vector2) -> String:
 	var r := _rects()
@@ -34,14 +38,23 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			var id := _hit(e.position)
-			fingers[e.index] = id
+			fingers[e.index] = id if id != "" or not interior else "look"
+			if id == "cam" or id == "view": look = Vector2.ZERO
 			if id == "cam": camera_pressed.emit()
 			if id == "rev": rev_pressed.emit()
 			if id == "gfx": quality_pressed.emit()
+			if id == "rain": rain_pressed.emit()
 		else:
 			fingers.erase(e.index)
 	elif e is InputEventScreenDrag:
-		fingers[e.index] = _hit(e.position)
+		var old: String = fingers.get(e.index, "")
+		if old == "look":
+			look.x = clampf(look.x - e.relative.x * 0.004, -1.9, 1.9)
+			look.y = clampf(look.y - e.relative.y * 0.003, -0.6, 0.5)
+		elif old in ["left", "right"] and _rects()[old].grow(60).has_point(e.position - Vector2(30, 0)):
+			pass  # a small thumb slip keeps steering
+		else:
+			fingers[e.index] = _hit(e.position)
 
 func held(id: String) -> bool:
 	var key: int = {"left": KEY_LEFT, "right": KEY_RIGHT, "gas": KEY_UP, "brake": KEY_DOWN, "hand": KEY_SPACE}[id]
@@ -63,6 +76,8 @@ func _draw() -> void:  # frosted-glass buttons with icons
 	var font := ThemeDB.fallback_font
 	var r := _rects()
 	for id in r:
+		if not r[id].has_area():
+			continue
 		var down: bool = id in fingers.values() or (id == "rev" and rev_on)
 		var glow := Color(0.3, 0.8, 1.0)
 		if id in ["brake", "hand"]:
@@ -110,6 +125,13 @@ func _draw() -> void:  # frosted-glass buttons with icons
 			"rev":
 				draw_string(font, o + Vector2(-20, 4), "R", HORIZONTAL_ALIGNMENT_CENTER, 40, 36, ink)
 				label = "REV"
+			"view":
+				draw_arc(o + Vector2(0, -10), 16, 0.5, TAU - 0.5, 24, ink, 4)
+				label = "RESET"
+			"rain":
+				for i in 3:
+					draw_line(o + Vector2(-14 + i * 14, -20), o + Vector2(-20 + i * 14, 0), ink, 4)
+				label = "RAIN"
 			"gfx":
 				for i in 3:
 					draw_rect(Rect2(o + Vector2(-20 + i * 15, -i * 10), Vector2(10, 8 + i * 10)), ink)

@@ -13,6 +13,7 @@ var quality := 1
 var batches := {}
 var yaw := 0.0
 var rear
+var fx
 var tablet
 var yt_css := ""
 
@@ -59,6 +60,11 @@ func _ready() -> void:
 	tablet = preload("res://tablet.gd").new()
 	layer.add_child(tablet)
 	tablet.setup(car, self)
+	fx = preload("res://fx.gd").new()
+	layer.add_child(fx)
+	layer.move_child(fx, 0)  # under the buttons
+	fx.setup(self)
+	hud.rain_pressed.connect(fx.next_level)
 	_set_quality(0 if OS.get_processor_count() <= 4 else (1 if OS.has_feature("web") else 2))
 
 func _set_quality(q: int) -> void:
@@ -166,7 +172,8 @@ func _process(delta: float) -> void:
 	var fwd := t.basis.z
 	if cam_mode == 2:  # inside
 		cam.global_position = t * Vector3(0.378, 1.05, -0.08)
-		cam.look_at(cam.global_position + t.basis * Vector3(0, -0.14, 1), t.basis.y)
+		var aim := Basis(Vector3.UP, hud.look.x) * Basis(Vector3.RIGHT, -hud.look.y)
+		cam.look_at(cam.global_position + t.basis * (aim * Vector3(0, -0.14, 1)), t.basis.y)
 		cam.fov = 75.0
 		_place_youtube()
 		return
