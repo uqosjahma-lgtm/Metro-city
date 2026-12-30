@@ -19,15 +19,27 @@ func _ready() -> void:
 	car.position = Vector3(-33.5, 1.0, 0)
 	add_child(car)
 	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	cam.near = 0.08
+	cam.near = 0.05
 	add_child(cam)
-	sun.rotation_degrees = Vector3(-50, 40, 0)
+	sun.rotation_degrees = Vector3(-35, 55, 0)
+	sun.light_color = Color(1.0, 0.94, 0.85)
+	sun.shadow_blur = 1.5
+	sun.directional_shadow_max_distance = 80.0
 	add_child(sun)
 	var env := Environment.new()
-	env.background_mode = Environment.BG_COLOR
-	env.background_color = Color(0.55, 0.72, 0.9)
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_COLOR
-	env.ambient_light_color = Color(0.6, 0.62, 0.68)
+	var sky_mat := ProceduralSkyMaterial.new()
+	sky_mat.sky_top_color = Color(0.22, 0.42, 0.75)
+	sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.85)
+	sky_mat.ground_horizon_color = Color(0.55, 0.55, 0.55)
+	env.background_mode = Environment.BG_SKY
+	env.sky = Sky.new()
+	env.sky.sky_material = sky_mat
+	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	env.tonemap_mode = Environment.TONE_MAPPER_ACES
+	env.fog_enabled = true
+	env.fog_light_color = Color(0.72, 0.78, 0.85)
+	env.fog_density = 0.0035
+	env.fog_sky_affect = 0.0
 	var we := WorldEnvironment.new()
 	we.environment = env
 	add_child(we)
@@ -65,7 +77,8 @@ func _flush() -> void:  # one draw batch per color
 	for color in batches:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = color
-		mat.roughness = 0.85
+		mat.roughness = 0.15 if color.b > color.r * 1.8 else 0.9  # glass vs matte
+		mat.metallic = 0.6 if mat.roughness < 0.5 else 0.0
 		var mesh := BoxMesh.new()
 		mesh.material = mat
 		var mm := MultiMesh.new()
@@ -140,10 +153,12 @@ func _process(delta: float) -> void:
 	var t := car.get_global_transform_interpolated()
 	var fwd := t.basis.z
 	if cam_mode == 2:  # inside
-		cam.global_position = t * Vector3(0.39, 0.98, -0.1)
-		cam.look_at(cam.global_position + fwd)
+		car.cockpit.screen.visible = true
+		cam.global_position = t * Vector3(0.378, 1.05, -0.08)
+		cam.look_at(cam.global_position + t.basis * Vector3(0, -0.14, 1), t.basis.y)
 		cam.fov = 75.0
 		return
+	car.cockpit.screen.visible = false
 	var kmh: float = hud.speed
 	yaw = lerp_angle(yaw, atan2(fwd.x, fwd.z), 1.0 - exp(-5.0 * delta))
 	var back := Vector3(sin(yaw), 0, cos(yaw)) * (-1.0 if cam_mode == 0 else 1.0)

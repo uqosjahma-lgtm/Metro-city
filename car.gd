@@ -8,6 +8,8 @@ const WHEELS := {  # wheel meshes inside the GLB
 	"rl": ["Object_4", "Object_5", "Object_19"], "rr": ["Object_6", "Object_7", "Object_20"]}
 const POWER := 3800.0
 var throttle := 0.0
+var handbraking := false
+var cockpit
 
 func _ready() -> void:
 	mass = 1300.0
@@ -26,6 +28,9 @@ func _ready() -> void:
 	add_child(model)
 	for id in WHEELS:
 		_add_wheel(id, model)
+	cockpit = preload("res://cockpit.gd").new()
+	add_child(cockpit)
+	cockpit.setup(self, model)
 
 func _add_wheel(id: String, model: Node3D) -> void:
 	var front: bool = id[0] == "f"
@@ -56,6 +61,7 @@ func _add_wheel(id: String, model: Node3D) -> void:
 	pivot.position = Vector3.ZERO
 
 func drive(turn: float, gas: bool, brk: bool, hand: bool, delta: float) -> void:
+	handbraking = hand
 	var v := linear_velocity.dot(global_basis.z)
 	var limit := lerpf(0.55, 0.12, clampf(absf(v) / 35.0, 0.0, 1.0))
 	var rate := 1.4 if turn != 0.0 else 2.8  # wheel returns to center faster
