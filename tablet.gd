@@ -164,4 +164,3 @@ func _draw() -> void:
 		if main != null and "hud" in main and main.get("hud") != null and "quality_name" in main.get("hud"):
 			qname = str(main.get("hud").get("quality_name"))
 		_say(qname, _button().get_center(), 28)
-		
