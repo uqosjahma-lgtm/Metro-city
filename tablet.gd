@@ -1,225 +1,93 @@
 extends Control
 
-signal youtube_requested(url: String)
-signal pip_toggled(enabled: bool)
+var car: VehicleBody3D
+var main_node
+var linked_rect := Rect2()
+var is_open := false
+var card_rect := Rect2()
+var tab_rect := Rect2()
 
-var main = null
-var car: VehicleBody3D = null
-var runtime = null
+func setup(vehicle: VehicleBody3D, host = null) -> void:
+	car = vehicle
+	main_node = host
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	queue_redraw()
 
-var open: bool = false
-var tab: int = 0
-var pip: bool = false
-var web_state: int = 0 # 0: closed, 1: loading, 2: active
-var linked_rect: Rect2 = Rect2()
-var linked_url: String = ""
-
-const YOUTUBE_URL := "https://www.youtube.com"
-
-func _ready() -> void:
-	mouse_filter = Control.MOUSE_FILTER_IGNORE
-	if main == null:
-		main = get_tree().current_scene
-	if car == null:
-		var root := get_tree().current_scene
-		if root != null:
-			car = root.find_child("Car", true, false) as VehicleBody3D
-
-# دوال احتياطية لو ملفات ثانية تنادي عليها
-func setup(_m = null, _c = null, _r = null) -> void:
-	if _m != null:
-		main = _m
-	if _c != null and _c is VehicleBody3D:
-		car = _c
-	if _r != null:
-		runtime = _r
-func link_rect(rect = Rect2()) -> void:
+func link_rect(rect = Rect2()) -> Rect2:
 	if rect == null:
-		return
+		return get_rect()
 	if rect is Control:
 		linked_rect = (rect as Control).get_global_rect()
 	elif rect is Rect2:
 		linked_rect = rect
 	queue_redraw()
+	return get_rect()
 
+func get_rect() -> Rect2:
+	if linked_rect.has_area():
+		return linked_rect
+	if is_open and card_rect.has_area():
+		return card_rect
+	return Rect2()
 
-func toggle() -> void:
-	open = not open
-	if not open:
-		pip = false
-		web_state = 0
-	queue_redraw()
-
-func open_tab(t: int = 1) -> void:
-	tab = clampi(t, 0, 2)
-	open = true
-	pip = false
-	queue_redraw()
-
-func minimize_to_pip() -> void:
-	pip = not pip
-	emit_signal("pip_toggled", pip)
-	queue_redraw()
-
-func _screen() -> Rect2:
-	var vs := get_viewport_rect().size
-	if pip:
-		var pw := minf(260.0, vs.x * 0.42)
-		var ph := minf(150.0, vs.y * 0.28)
-		return Rect2(vs.x - pw - 16.0, vs.y - ph - 16.0, pw, ph)
-	var w := minf(560.0, vs.x * 0.78)
-	var h := minf(300.0, vs.y * 0.78)
-	return Rect2((vs.x - w) * 0.5, (vs.y - h) * 0.5, w, h)
-
-func _icon(i: int) -> Rect2:
-	var w := _screen()
-	var gap := 8.0
-	var iw := (w.size.x - 24.0 - gap * 3.0) / 4.0
-	return Rect2(w.position + Vector2(12.0 + i * (iw + gap), 10.0), Vector2(iw, 42.0))
-
-func _button() -> Rect2:
-	var w := _screen()
-	return Rect2(w.position + Vector2(w.size.x * 0.5 - 100.0, w.size.y - 88.0), Vector2(200.0, 62.0))
-
-func _process(_d: float) -> void:
-	if open or pip:
-		queue_redraw()
-
-func _input(e: InputEvent) -> void:
-	if not open and not pip:
-		return
-
-	var pos := Vector2.ZERO
-	if e is InputEventMouseButton:
-		var mb := e as InputEventMouseButton
-		if not mb.pressed or mb.button_index != MOUSE_BUTTON_LEFT:
-			return
-		pos = mb.position
-	elif e is InputEventScreenTouch:
-		var st := e as InputEventScreenTouch
-		if not st.pressed:
-			return
-		pos = st.position
-	else:
-		return
-
-	var win := _screen()
-	if not win.has_point(pos):
-		return
-
-	# زر الإغلاق X
-	if _icon(3).has_point(pos):
-		open = false
-		pip = false
-		web_state = 0
-		queue_redraw()
-		get_viewport().set_input_as_handled()
-		return
-
-	if pip:
-		minimize_to_pip()
-		get_viewport().set_input_as_handled()
-		return
-
-	# التبويبات
-	for i in range(3):
-		if _icon(i).has_point(pos):
-			tab = i
+func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		var pos := event.position
+		if is_open:
+			if card_rect.has_point(pos):
+				if OS.has_feature("web"):
+					OS.shell_open("https://www.youtube.com")
+				accept_event()
+				return
+			is_open = false
+			linked_rect = Rect2()
 			queue_redraw()
-			get_viewport().set_input_as_handled()
-			return
-
-	# تبويب يوتيوب
-	if tab == 1 and _button().has_point(pos):
-		web_state = 1
-		emit_signal("youtube_requested", YOUTUBE_URL)
-		var web_node := _find_webview_node()
-		if web_node != null and web_node.has_method("load_url"):
-			web_node.call("load_url", YOUTUBE_URL)
-			web_state = 2
-		else:
-			OS.shell_open(YOUTUBE_URL)
-			web_state = 0
-		queue_redraw()
-		get_viewport().set_input_as_handled()
-		return
-
-	# زر تغيير الجرافيك
-	if tab == 2 and _button().has_point(pos):
-		if main != null and main.has_method("_set_quality"):
-			var current_q := 0
-			var q_val = main.get("quality")
-			if q_val != null:
-				current_q = int(q_val)
-			main.call("_set_quality", (current_q + 1) % 3)
+			accept_event()
+		elif tab_rect.has_point(pos):
+			is_open = true
 			queue_redraw()
-			get_viewport().set_input_as_handled()
-			return
-
-func _find_webview_node() -> Node:
-	var root := get_tree().current_scene
-	if root == null:
-		return null
-	for n_name in ["WebView", "YouTubeWebView", "WryWebView"]:
-		var found := root.find_child(n_name, true, false)
-		if found != null:
-			return found
-	return null
-
-func _box(r: Rect2, color: Color, radius: int) -> void:
-	var b := StyleBoxFlat.new()
-	b.bg_color = color
-	b.set_corner_radius_all(radius)
-	b.border_color = Color(1, 1, 1, 0.18)
-	b.set_border_width_all(1)
-	draw_style_box(b, r)
-
-func _say(t: String, center: Vector2, size: int) -> void:
-	draw_string(ThemeDB.fallback_font, center + Vector2(-180, size * 0.35), t, HORIZONTAL_ALIGNMENT_CENTER, 360, size)
+			accept_event()
 
 func _draw() -> void:
-	if not open and not pip:
+	var vp := size
+	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
 
-	var w := _screen()
-	_box(w, Color(0.06, 0.07, 0.1, 0.94), 22 if not pip else 12)
+	var tab_w := 112.0
+	var tab_h := 40.0
+	tab_rect = Rect2(vp.x - tab_w - 16.0, 16.0, tab_w, tab_h)
 
-	if pip:
-		_say("YouTube PiP", w.get_center(), 20)
+	# زر فتح/إغلاق التابلت
+	draw_rect(tab_rect, Color(0.10, 0.12, 0.16, 0.90), true)
+	draw_rect(tab_rect, Color(0.45, 0.65, 0.95, 0.85), false, 2.0)
+
+	if not is_open:
+		card_rect = Rect2()
+		linked_rect = Rect2()
 		return
 
-	var names := ["MAP", "YouTube", "SET", "X"]
-	for i in range(4):
-		_box(_icon(i), Color(0.2, 0.45, 0.8) if i == tab else Color(0.16, 0.18, 0.23), 12)
-		_say(names[i], _icon(i).get_center(), 14 if i < 3 else 24)
+	var card_w := minf(360.0, vp.x - 40.0)
+	var card_h := minf(210.0, vp.y - 110.0)
+	var card_x := (vp.x - card_w) * 0.5
+	var card_y := (vp.y - card_h) * 0.5
+	card_rect = Rect2(card_x, card_y, card_w, card_h)
 
-	if tab == 0:
-		var area := Rect2(w.position + Vector2(12, 64), Vector2(w.size.x - 24, w.size.y - 78))
-		_box(area, Color(0.13, 0.15, 0.18), 6)
-		for i in range(6):
-			var p := i / 5.0 * (area.size.x - 16.0) + 8.0
-			draw_line(area.position + Vector2(p, 8), area.position + Vector2(p, area.size.y - 8), Color(0.55, 0.57, 0.6))
-			draw_line(area.position + Vector2(8, p), area.position + Vector2(area.size.x - 8, p), Color(0.55, 0.57, 0.6))
-		if car != null:
-			var g := car.global_position
-			var me := area.get_center() + Vector2(g.x, g.z) * 0.7
-			var f := -Vector2(car.global_basis.z.x, car.global_basis.z.z).normalized()
-			draw_colored_polygon(PackedVector2Array([
-				me + f * 11.0,
-				me - f * 7.0 + f.orthogonal() * 7.0,
-				me - f * 7.0 - f.orthogonal() * 7.0
-			]), Color(0.95, 0.35, 0.25))
-	elif tab == 1:
-		var status := "YouTube" if web_state == 0 else ("Loading..." if web_state == 1 else "Playing")
-		_say(status, w.position + Vector2(w.size.x * 0.5, 92), 24)
-		_box(_button(), Color(0.85, 0.03, 0.03), 18)
-		_say("Open YouTube", _button().get_center(), 26)
-	else:
-		_say("Graphics quality", w.position + Vector2(w.size.x * 0.5, 92), 22)
-		_box(_button(), Color(0.16, 0.18, 0.23), 18)
-		var qname := "Normal"
-		if main != null:
-			var hud = main.get("hud")
-			if hud != null and hud.get("quality_name") != null:
-				qname = str(hud.get("quality_name"))
-		_say(qname, _button().get_center(), 28)
+	# خلفية خفيفة للتابلت
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.0, 0.0, 0.0, 0.45), true)
+
+	# بطاقة يوتيوب داخل التابلت
+	draw_rect(card_rect, Color(0.14, 0.15, 0.19, 0.98), true)
+	draw_rect(card_rect, Color(0.90, 0.20, 0.22, 0.95), false, 2.5)
+
+	var badge_rect := Rect2(card_x + 18.0, card_y + 18.0, 68.0, 44.0)
+	draw_rect(badge_rect, Color(0.85, 0.12, 0.14, 1.0), true)
+
+	var play_pts := PackedVector2Array([
+		Vector2(badge_rect.position.x + 26.0, badge_rect.position.y + 12.0),
+		Vector2(badge_rect.position.x + 26.0, badge_rect.position.y + 32.0),
+		Vector2(badge_rect.position.x + 48.0, badge_rect.position.y + 22.0),
+	])
+	draw_colored_polygon(play_pts, Color.WHITE)
+
+	linked_rect = card_rect
