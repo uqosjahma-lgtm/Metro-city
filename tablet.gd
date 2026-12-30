@@ -87,7 +87,7 @@ func _process(_d: float) -> void:
 			state = 0
 	if state == 0 and web_made:  # never off-screen, or YouTube pauses: small thumbnail
 		state = 3
-		area = Rect2(30, 120, 150, 80)
+		area = Rect2(30, 220, 150, 80)
 	var k := Vector2(DisplayServer.window_get_size()) / get_viewport_rect().size
 	var px := Rect2i(Vector2i(area.position * k), Vector2i(area.size * k))
 	var moved := (px.position - web_rect.position).length() > 6 or (px.size - web_rect.size).length() > 6

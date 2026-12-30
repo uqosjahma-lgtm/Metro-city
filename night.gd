@@ -5,6 +5,7 @@ var main: Node3D
 var rain: MultiMeshInstance3D
 var lamps := []
 var lights := []
+var is_night := true
 const HASH := "float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.0-2.0*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
 varying vec3 wp; varying vec3 wn;
@@ -183,7 +184,7 @@ void fragment(){
 	owner_car.add_child(mi)
 
 func _process(_d: float) -> void:
-	rain.visible = main.quality > 0
+	rain.visible = main.quality > 0 and is_night
 	var at: Vector3 = main.car.global_position
 	lamps.sort_custom(func(a, b): return a.distance_squared_to(at) < b.distance_squared_to(at))
 	for i in mini(4, lamps.size()):

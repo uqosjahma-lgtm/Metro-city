@@ -1,59 +1,75 @@
 extends Control
+# glass HUD: top cluster with mini map, top bar, pedals
 
 signal camera_pressed
 signal quality_pressed
 signal rev_pressed
 signal car_pressed
-var car_name := ""
-var readout := []  # [km/h, gear, rpm] for cars without our cluster
-var interior := false
-var look := Vector2.ZERO  # driver head: yaw, pitch
-var rev_on := false
+signal time_pressed(t: int)
+signal lights_pressed
+signal traffic_pressed
 
+const CYAN := Color(0.3, 0.85, 1.0)
+const RED := Color(1.0, 0.3, 0.3)
+var car: VehicleBody3D
 var speed := 0.0
 var quality_name := ""
+var car_name := ""
+var lights_name := "AUTO"
+var traffic_name := ""
+var time := 2
 var fingers := {}  # finger index -> button id
+var interior := false
+var rev_on := false
+var readout := []
+var look := Vector2.ZERO
 
 func _ready() -> void:
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 
 func _rects() -> Dictionary:
-	var s := get_viewport_rect().size - Vector2(60, 0)  # side margin for notches
+	var s := get_viewport_rect().size
 	return {
-		"left": Rect2(40, s.y - 200, 160, 160), "right": Rect2(230, s.y - 200, 160, 160),
-		"gas": Rect2(s.x - 200, s.y - 260, 160, 220), "brake": Rect2(s.x - 390, s.y - 200, 160, 160),
-		"hand": Rect2(s.x - 390, s.y - 350, 160, 120),
-		"cam": Rect2(s.x - 150, 20, 130, 80), "rev": Rect2(s.x - 450, 20, 130, 80), "view": Rect2(s.x - 600, 20, 130, 80) if look != Vector2.ZERO else Rect2(),
-		"car": Rect2(s.x - 750, 20, 130, 80),
-		"gfx": Rect2(s.x - 300, 20, 130, 80)}
+		"left": Rect2(40, s.y - 200, 170, 170), "right": Rect2(232, s.y - 200, 170, 170),
+		"gas": Rect2(s.x - 170, s.y - 290, 140, 260), "brake": Rect2(s.x - 380, s.y - 160, 190, 130),
+		"hand": Rect2(s.x - 330, s.y - 320, 130, 130), "rev": Rect2(s.x - 170, s.y - 370, 140, 64),
+		"reset": Rect2(30, 16, 130, 60), "lights": Rect2(170, 16, 150, 60),
+		"car": Rect2(30, 86, 150, 56), "traffic": Rect2(30, 150, 150, 56),
+		"t0": Rect2(s.x - 434, 16, 64, 60), "t1": Rect2(s.x - 366, 16, 64, 60), "t2": Rect2(s.x - 298, 16, 64, 60),
+		"cam": Rect2(s.x - 224, 16, 90, 60), "gfx": Rect2(s.x - 124, 16, 94, 60)}
 
 func _hit(p: Vector2) -> String:
 	var r := _rects()
-	p.x -= 30
 	for id in r:
-		if r[id].has_area() and r[id].grow(5).has_point(p):
+		if r[id].grow(3).has_point(p):
 			return id
 	return ""
 
 func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
-		if e.pressed:
-			var id := _hit(e.position)
-			fingers[e.index] = id if id != "" else "look"
-			if id == "cam" or id == "view": look = Vector2.ZERO
-			if id == "cam": camera_pressed.emit()
-			if id == "rev": rev_pressed.emit()
-			if id == "gfx": quality_pressed.emit()
-			if id == "car": car_pressed.emit()
-		else:
+		if not e.pressed:
 			fingers.erase(e.index)
+			return
+		var id := _hit(e.position)
+		fingers[e.index] = id if id != "" else "look"
+		match id:
+			"cam":
+				look = Vector2.ZERO
+				camera_pressed.emit()
+			"reset": look = Vector2.ZERO
+			"gfx": quality_pressed.emit()
+			"rev": rev_pressed.emit()
+			"car": car_pressed.emit()
+			"lights": lights_pressed.emit()
+			"traffic": traffic_pressed.emit()
+			"t0", "t1", "t2": time_pressed.emit(int(id.substr(1)))
 	elif e is InputEventScreenDrag:
 		var old: String = fingers.get(e.index, "")
 		if old == "look":
 			look.x = clampf(look.x - e.relative.x * 0.004, -1.9, 1.9)
 			look.y = clampf(look.y - e.relative.y * 0.003, -0.6, 0.5)
-		elif old in ["left", "right"] and _rects()[old].grow(60).has_point(e.position - Vector2(30, 0)):
+		elif old in ["left", "right"] and _rects()[old].grow(60).has_point(e.position):
 			pass  # a small thumb slip keeps steering
 		else:
 			fingers[e.index] = _hit(e.position)
@@ -68,92 +84,103 @@ func steer() -> float:
 func _process(_d: float) -> void:
 	queue_redraw()
 
-func _poly(o: Vector2, pts: Array, color: Color) -> void:
-	var out := PackedVector2Array()
-	for p in pts:
-		out.append(o + p)
-	draw_colored_polygon(out, color)
-
-func _draw() -> void:  # frosted-glass buttons with icons
-	var font := ThemeDB.fallback_font
-	var r := _rects()
-	for id in r:
-		if not r[id].has_area():
-			continue
-		var down: bool = id in fingers.values() or (id == "rev" and rev_on)
-		var glow := Color(0.3, 0.8, 1.0)
-		if id in ["brake", "hand"]:
-			glow = Color(1.0, 0.25, 0.2)
-		elif id == "rev":
-			glow = Color(1.0, 0.7, 0.15)
-		var box := StyleBoxFlat.new()
-		box.bg_color = Color(0.05, 0.07, 0.11, 0.55)
-		if down:
-			box.bg_color = Color(glow.r * 0.3, glow.g * 0.3, glow.b * 0.3, 0.7)
-		box.set_corner_radius_all(26)
-		box.set_border_width_all(2)
-		box.border_color = glow if down else Color(1, 1, 1, 0.3)
-		box.shadow_color = Color(glow.r, glow.g, glow.b, 0.45) if down else Color(0, 0, 0, 0.4)
-		box.shadow_size = 12 if down else 7
-		var shift := Vector2(30, 5 if down else 0)
-		draw_set_transform(shift)
-		draw_style_box(box, r[id])
-		var o: Vector2 = r[id].get_center()
-		var ink := glow if down else Color(0.93, 0.95, 1.0)
-		var label := ""
-		match id:
-			"left":
-				_poly(o, [Vector2(-32, 0), Vector2(18, -38), Vector2(18, 38)], ink)
-			"right":
-				_poly(o, [Vector2(32, 0), Vector2(-18, -38), Vector2(-18, 38)], ink)
-			"gas":  # tall ribbed pedal
-				_poly(o, [Vector2(-26, -70), Vector2(26, -70), Vector2(36, 55), Vector2(-36, 55)], ink)
-				for i in 5:
-					draw_line(o + Vector2(-20, -50 + i * 22), o + Vector2(20, -50 + i * 22), Color(0, 0, 0, 0.6), 7)
-				label = "GAS"
-			"brake":
-				_poly(o, [Vector2(-52, -42), Vector2(52, -42), Vector2(44, 18), Vector2(-44, 18)], ink)
-				for i in 3:
-					draw_line(o + Vector2(-36, -27 + i * 16), o + Vector2(36, -27 + i * 16), Color(0, 0, 0, 0.6), 6)
-				label = "BRAKE"
-			"hand":
-				draw_arc(o + Vector2(0, -14), 25, 0, TAU, 32, ink, 4)
-				draw_string(font, o + Vector2(-20, -3), "P", HORIZONTAL_ALIGNMENT_CENTER, 40, 32, ink)
-				label = "H-BRAKE"
-			"cam":
-				draw_rect(Rect2(o + Vector2(-24, -22), Vector2(48, 30)), ink, false, 3)
-				draw_circle(o + Vector2(0, -7), 8, ink)
-				label = "CAM"
-			"rev":
-				draw_string(font, o + Vector2(-20, 4), "R", HORIZONTAL_ALIGNMENT_CENTER, 40, 36, ink)
-				label = "REV"
-			"view":
-				draw_arc(o + Vector2(0, -10), 16, 0.5, TAU - 0.5, 24, ink, 4)
-				label = "RESET"
-			"car":
-				draw_rect(Rect2(o + Vector2(-28, -14), Vector2(56, 16)), ink)
-				draw_circle(o + Vector2(-16, 4), 7, ink)
-				draw_circle(o + Vector2(16, 4), 7, ink)
-				label = car_name
-			"gfx":
-				for i in 3:
-					draw_rect(Rect2(o + Vector2(-20 + i * 15, -i * 10), Vector2(10, 8 + i * 10)), ink)
-				label = quality_name
-		if label != "":
-			draw_string(font, Vector2(r[id].position.x, r[id].end.y - 9), label, HORIZONTAL_ALIGNMENT_CENTER, r[id].size.x, 20, ink)
-	draw_set_transform(Vector2.ZERO)
-	if not readout.is_empty():
-		var c := Vector2(get_viewport_rect().size.x * 0.5, get_viewport_rect().size.y * 0.36)
-		draw_string_outline(font, c + Vector2(-100, 0), str(readout[0]), HORIZONTAL_ALIGNMENT_CENTER, 200, 56, 8, Color(0, 0, 0, 0.8))
-		draw_string(font, c + Vector2(-100, 0), str(readout[0]), HORIZONTAL_ALIGNMENT_CENTER, 200, 56)
-		var line := "km/h   %s   %d rpm" % [readout[1], readout[2]]
-		draw_string_outline(font, c + Vector2(-150, 26), line, HORIZONTAL_ALIGNMENT_CENTER, 300, 20, 6, Color(0, 0, 0, 0.8))
-		draw_string(font, c + Vector2(-150, 26), line, HORIZONTAL_ALIGNMENT_CENTER, 300, 20, Color(0.4, 0.85, 1.0))
-		draw_rect(Rect2(c + Vector2(140, -40), Vector2(90, 60)), Color(0.8, 0.04, 0.04, 0.85))
-		_poly(c + Vector2(185, -10), [Vector2(-10, -13), Vector2(14, 0), Vector2(-10, 13)], Color.WHITE)
-	draw_string(font, Vector2(30, 100), "Jaecoo J8 model by vinishows-1753d1 (Sketchfab), CC BY 4.0, modified", HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
-	draw_string(font, Vector2(30, 60), "%d km/h" % speed, HORIZONTAL_ALIGNMENT_LEFT, -1, 44)
-
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_APPLICATION_FOCUS_OUT:
-		fingers.clear()  # no stuck pedals after a call or app switch
+		fingers.clear()
+
+func _glass(r: Rect2, glow: Color, on: bool, radius := 18) -> void:
+	var b := StyleBoxFlat.new()
+	b.bg_color = Color(glow.r * 0.3, glow.g * 0.3, glow.b * 0.3, 0.7) if on else Color(0.08, 0.11, 0.16, 0.5)
+	b.set_corner_radius_all(radius)
+	b.set_border_width_all(2)
+	b.border_color = glow if on else Color(glow.r, glow.g, glow.b, 0.5)
+	b.shadow_color = Color(glow.r, glow.g, glow.b, 0.45 if on else 0.15)
+	b.shadow_size = 14 if on else 7
+	draw_style_box(b, r)
+
+func _say(t: String, at: Vector2, size_px: int, color := Color.WHITE) -> void:
+	draw_string(ThemeDB.fallback_font, at + Vector2(-100, size_px * 0.35), t, HORIZONTAL_ALIGNMENT_CENTER, 200, size_px, color)
+
+func _draw() -> void:
+	var r := _rects()
+	for id in r:
+		var on: bool = id in fingers.values() or (id == "rev" and rev_on) or id == "t%d" % time
+		var glow := CYAN
+		if id in ["brake", "hand"]:
+			glow = RED
+		elif id in ["rev", "t1"]:
+			glow = Color(1.0, 0.65, 0.2)
+		var box: Rect2 = r[id]
+		if on and not id.begins_with("t"):
+			box.position.y += 4
+		var o := box.get_center()
+		_glass(box, glow, on, 65 if id == "hand" else (40 if id in ["left", "right"] else 18))
+		match id:
+			"left", "right":
+				var d := -1.0 if id == "left" else 1.0
+				draw_polyline(PackedVector2Array([o + Vector2(-18 * d, -40), o + Vector2(22 * d, 0), o + Vector2(-18 * d, 40)]), Color.WHITE, 14.0, true)
+			"gas":
+				for i in 8:
+					var lit := on and i > 1
+					draw_rect(Rect2(o + Vector2(-42, -105 + i * 28), Vector2(84, 12)), CYAN if lit or i > 4 else Color(1, 1, 1, 0.2))
+				_say("GAS", o + Vector2(0, -12), 26)
+			"brake":
+				for i in 2:
+					draw_rect(Rect2(o + Vector2(-70, -46 + i * 80), Vector2(140, 12)), Color(1, 1, 1, 0.25))
+				_say("BRAKE", o, 28)
+			"hand":
+				draw_arc(o, 34, 0, TAU, 32, Color.WHITE, 4)
+				_say("P", o, 40)
+			"rev": _say("R / REV", o, 24)
+			"reset": _say("RESET", o, 22)
+			"lights": _say("LIGHTS " + lights_name, o, 18)
+			"car": _say(car_name, o, 18)
+			"traffic": _say("TRAFFIC " + traffic_name, o, 16)
+			"cam": _say("CAM", o, 22)
+			"gfx": _say(quality_name, o, 20)
+			"t0":
+				draw_circle(o, 11, Color(1.0, 0.8, 0.2))
+				for i in 8:
+					var v := Vector2.from_angle(i * TAU / 8)
+					draw_line(o + v * 15, o + v * 22, Color(1.0, 0.8, 0.2), 3)
+			"t1":
+				draw_arc(o + Vector2(0, 6), 14, PI, TAU, 16, Color(1.0, 0.55, 0.2), 8)
+				draw_line(o + Vector2(-22, 12), o + Vector2(22, 12), Color(1.0, 0.55, 0.2), 3)
+			"t2":
+				draw_circle(o, 15, Color(0.7, 0.75, 1.0))
+				draw_circle(o + Vector2(8, -6), 13, Color(0.1, 0.12, 0.2))
+	_cluster()
+	if not readout.is_empty():  # YouTube button for cars without our screen
+		var v := get_viewport_rect().size
+		var yt := Rect2(v.x * 0.5 + 140, v.y * 0.36 - 40, 90, 60)
+		_glass(yt, RED, true)
+		_say("YouTube", yt.get_center(), 18)
+	_say("3D models: Sketchfab creators (CC BY / BY-NC) · Jaecoo: vinishows-1753d1", Vector2(get_viewport_rect().size.x / 2, get_viewport_rect().size.y - 10), 7)
+
+func _cluster() -> void:
+	if car == null:
+		return
+	var k = car.cockpit
+	var c := Vector2(get_viewport_rect().size.x / 2, 74)
+	_glass(Rect2(c + Vector2(-190, -66), Vector2(380, 132)), CYAN, false, 60)
+	draw_arc(c, 60, PI * 0.75, PI * 2.25, 40, Color(1, 1, 1, 0.2), 7)
+	draw_arc(c, 60, PI * 0.75, PI * (0.75 + 1.5 * clampf(k.rpm / 7000.0, 0, 1)), 40, RED if k.rpm > 5500 else CYAN, 7)
+	_say("%d" % roundi(speed), c + Vector2(0, -8), 40)
+	_say("km/h", c + Vector2(0, 20), 14, CYAN)
+	_say(k.gear, c + Vector2(0, 46), 22)
+	_say("%.1f" % (k.rpm / 1000.0), c + Vector2(-125, -12), 30)
+	_say("x1000 rpm", c + Vector2(-125, 18), 13, CYAN)
+	_say(car_name, c + Vector2(-120, 42), 13)
+	var m := c + Vector2(125, 0)
+	draw_circle(m, 52, Color(0.05, 0.08, 0.12, 0.8))
+	var at := car.global_position
+	for i in 6:  # roads every 60 m
+		var road := -150.0 + i * 60.0
+		var dx := (at.x - road) * 0.5
+		var dz := (at.z - road) * 0.5
+		if absf(dx) < 46:
+			draw_line(m + Vector2(dx, -26), m + Vector2(dx, 26), Color(1, 1, 1, 0.4), 3)
+		if absf(dz) < 46:
+			draw_line(m + Vector2(-26, dz), m + Vector2(26, dz), Color(1, 1, 1, 0.4), 3)
+	var f := -Vector2(car.global_basis.z.x, car.global_basis.z.z).normalized()
+	draw_colored_polygon(PackedVector2Array([m + f * 10, m - f * 7 + f.orthogonal() * 6, m - f * 7 - f.orthogonal() * 6]), CYAN)

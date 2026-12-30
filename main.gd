@@ -63,10 +63,27 @@ func _ready() -> void:
 	tablet.setup(car, self)
 	var traffic = preload("res://cars.gd").new()
 	add_child(traffic)
-	traffic.setup(car, 4 if OS.get_processor_count() <= 4 else 7)
+	traffic.setup(car, Cars.COUNTS[Cars.level])
 	var night = preload("res://night.gd").new()
 	add_child(night)
 	night.setup(self, traffic)
+	var world = preload("res://world.gd").new()
+	add_child(world)
+	world.setup(self, night)
+	hud.car = car
+	hud.time = world.time
+	hud.lights_name = ["AUTO", "LOW", "HIGH", "OFF"][world.lights]
+	hud.traffic_name = Cars.NAMES[Cars.level]
+	hud.time_pressed.connect(func(t: int):
+		world.time = t
+		hud.time = t
+		world.apply())
+	hud.lights_pressed.connect(func():
+		world.lights = (world.lights + 1) % 4
+		hud.lights_name = ["AUTO", "LOW", "HIGH", "OFF"][world.lights])
+	hud.traffic_pressed.connect(func():
+		Cars.level = (Cars.level + 1) % 3
+		get_tree().reload_current_scene())
 	hud.car_name = Cars.LIST[CarScript.choice][1]
 	hud.car_pressed.connect(func():
 		CarScript.choice = (CarScript.choice + 1) % Cars.LIST.size()

@@ -12,6 +12,9 @@ const LIST := [
 	["maybach", "MAYBACH", 0.38, 0.82, 1.84, -1.49, 1.51],
 	["gclass", "G 900", 0.4, 0.98, 1.56, -1.32, 1.97]]
 
+static var level := 1
+const COUNTS := [5, 10, 16]
+const NAMES := ["LOW", "MED", "HIGH"]
 var player: Node3D
 var npcs := []
 
@@ -23,7 +26,7 @@ static func eye(i: int) -> Vector3:
 func setup(p: Node3D, count: int) -> void:
 	player = p
 	for i in count:
-		var spec: Array = LIST[1 + i % 7]
+		var spec: Array = LIST[[1, 2, 5, 6, 3][i % 5]]  # lighter models
 		var path := "res://%s_npc.glb" % spec[0]
 		if not ResourceLoader.exists(path):
 			continue
@@ -37,11 +40,12 @@ func setup(p: Node3D, count: int) -> void:
 		body.add_child(shape)
 		body.add_child(load(path).instantiate())
 		var road := -90.0 + 60.0 * (i % 4)
-		var sign_dir := 1.0 if i % 2 == 0 else -1.0
-		var dir := Vector3(0, 0, sign_dir) if i < 4 else Vector3(sign_dir, 0, 0)
+		var along_z := (i / 4) % 2 == 0
+		var sign_dir := 1.0 if (i + i / 4) % 2 == 0 else -1.0
+		var dir := Vector3(0, 0, sign_dir) if along_z else Vector3(sign_dir, 0, 0)
 		var lane := Vector3(-dir.z, 0, dir.x) * 3.5  # right-hand traffic
-		var across := Vector3(road, 0, 0) if i < 4 else Vector3(0, 0, road)
-		body.position = across + lane + dir * (-120.0 + 37.0 * i)
+		var across := Vector3(road, 0, 0) if along_z else Vector3(0, 0, road)
+		body.position = across + lane + dir * (-140.0 + fmod(i * 53.0, 280.0))
 		body.rotation.y = atan2(dir.x, dir.z)
 		body.set_meta("dir", dir)
 		add_child(body)
