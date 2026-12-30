@@ -1,0 +1,17 @@
+# DashboardSpec.gd
+class_name DashboardSpec
+extends Resource
+
+@export var model_name: String = "Generic"
+@export var model_year: int = 2024
+@export_enum("analog", "digital", "hybrid") var cluster_type: String = "hybrid"
+
+@export var max_speed_kmh: float = 240.0
+@export var redline_rpm: float = 6500.0
+@export var max_rpm: float = 8000.0
+@export var fuel_capacity_l: float = 50.0
+@export var fuel_consumption_l_per_100km: float = 8.0
+@export var start_odometer_km: float = 0.0
+
+@export var backlight_color: Color = Color(0.2, 0.6, 1.0)
+@export var needle_color: Color = Color.WHITE

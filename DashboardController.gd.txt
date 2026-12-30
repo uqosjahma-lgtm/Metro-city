@@ -1,0 +1,45 @@
+# DashboardController.gd
+extends Node3D
+
+enum PowerState { OFF, STARTING, ON, SHUTTING_DOWN }
+
+@export var spec: DashboardSpec
+@export var speed_needle: Node3D
+@export var rpm_needle: Node3D
+@export var fuel_needle: Node3D
+@export var temp_needle: Node3D
+@export var digital_screen: Label3D
+@export var backlight: OmniLight3D
+
+@export var left_turn_light: MeshInstance3D
+@export var right_turn_light: MeshInstance3D
+@export var high_beam_light: MeshInstance3D
+@export var seatbelt_light: MeshInstance3D
+@export var engine_warning_light: MeshInstance3D
+@export var battery_light: MeshInstance3D
+
+@export var needle_smooth_speed: float = 8.0
+@export var startup_time: float = 0.9
+@export var shutdown_time: float = 0.6
+@export var needle_sweep_deg: float = 270.0
+@export var night_glow_boost: float = 3.0
+
+var power_state: PowerState = PowerState.OFF
+var _power: float = 0.0
+var _night_factor: float = 0.0
+var _fuel_l: float = 0.0
+var _odometer_km: float = 0.0
+var _engine_temp_c: float = 20.0
+var _telemetry := {"speed_kmh": 0.0, "rpm": 0.0, "steer": 0.0, "gear": "N"}
+var _blink_timer: float = 0.0
+var _blink_on: bool = false
+var _target_angles := {}
+var _current_angles := {}
+
+
+func _ready() -> void:
+	if spec == null:
+		spec = DashboardSpec.new()
+	_fuel_l = spec.fuel_capacity_l
+	_odometer_km = spec.start_odometer_km
+	_set_all_indicators(false)
