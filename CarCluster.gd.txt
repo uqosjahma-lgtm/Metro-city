@@ -1,0 +1,124 @@
+# CarCluster.gd
+extends Node3D
+
+## مسارات نسبية داخل السيارة (تُحدد في Inspector)
+@export var steering_wheel: Node3D
+@export var speed_needle: Node3D
+@export var rpm_needle: Node3D
+@export var screen_mesh: MeshInstance3D
+@export var screen_viewport: SubViewport
+@export var fallback_hud: Control
+@export var fallback_speed_label: Label
+@export var fallback_rpm_label: Label
+@export var fallback_gear_label: Label
+
+## Resource خاص بكل سيارة
+@export var cluster_spec: Resource
+
+@export var max_steer_deg: float = 450.0
+@export var needle_min_deg: float = -135.0
+@export var needle_max_deg: float = 135.0
+@export var steer_smooth_speed: float = 8.0
+@export var needle_smooth_speed: float = 6.0
+
+const VALID_GEARS := ["D", "N", "R"]
+
+var _spec: Resource
+var _steer_current: float = 0.0
+var _speed_ratio_current: float = 0.0
+var _rpm_ratio_current: float = 0.0
+
+
+func _ready() -> void:
+	# نسخة معزولة من الـ Resource لكل سيارة
+	if cluster_spec != null:
+		_spec = cluster_spec.duplicate()
+	_setup_screen()
+	_setup_fallback()
+
+
+func _process(delta: float) -> void:
+	var cluster_type := str(_get_value("cluster_type", "analog"))
+	var max_speed := maxf(_get_float("max_speed_kmh", 240.0), 1.0)
+	var redline := maxf(_get_float("redline_rpm", 7000.0), 1.0)
+	var speed := _get_float("speed_kmh", 0.0)
+	var rpm := _get_float("rpm", 0.0)
+	var steer := _get_float("steer_angle_deg", 0.0)
+	var gear := str(_get_value("gear", "N"))
+	if not VALID_GEARS.has(gear):
+		gear = "N"
+
+	var t_steer := 1.0 - exp(-steer_smooth_speed * delta)
+	var t_needle := 1.0 - exp(-needle_smooth_speed * delta)
+
+	# عجلة القيادة: lerp سلس بدون قفزات
+	_steer_current = lerpf(_steer_current, clampf(steer, -max_steer_deg, max_steer_deg), t_steer)
+	if is_instance_valid(steering_wheel):
+		steering_wheel.rotation.z = deg_to_rad(-_steer_current)
+
+	# العدادات التناظرية (تتجاهل إذا كانت digital)
+	var speed_ratio := clampf(speed / max_speed, 0.0, 1.0)
+	var rpm_ratio := clampf(rpm / redline, 0.0, 1.0)
+	_speed_ratio_current = lerpf(_speed_ratio_current, speed_ratio, t_needle)
+	_rpm_ratio_current = lerpf(_rpm_ratio_current, rpm_ratio, t_needle)
+
+	if cluster_type != "digital":
+		if is_instance_valid(speed_needle):
+			speed_needle.rotation.z = deg_to_rad(-lerpf(needle_min_deg, needle_max_deg, _speed_ratio_current))
+		if is_instance_valid(rpm_needle):
+			rpm_needle.rotation.z = deg_to_rad(-lerpf(needle_min_deg, needle_max_deg, _rpm_ratio_current))
+
+	# الـ HUD الاحتياطي
+	if fallback_hud != null and fallback_hud.visible:
+		if is_instance_valid(fallback_speed_label):
+			fallback_speed_label.text = "%d km/h" % int(round(speed))
+		if is_instance_valid(fallback_rpm_label):
+			fallback_rpm_label.text = "%d RPM" % int(round(rpm))
+		if is_instance_valid(fallback_gear_label):
+			fallback_gear_label.text = gear
+
+
+## ---------- الشاشة المعزولة ----------
+
+func _setup_screen() -> void:
+	if not is_instance_valid(screen_mesh) or not is_instance_valid(screen_viewport):
+		return
+	screen_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+
+	var base := screen_mesh.get_active_material(0)
+	var mat: StandardMaterial3D
+	if base is StandardMaterial3D:
+		mat = base.duplicate() as StandardMaterial3D
+	else:
+		mat = StandardMaterial3D.new()
+
+	var tex := screen_viewport.get_texture()
+	mat.albedo_texture = tex
+	mat.emission_enabled = true
+	mat.emission_texture = tex
+	screen_mesh.set_surface_override_material(0, mat)
+
+
+## ---------- الـ HUD الاحتياطي ----------
+
+func _setup_fallback() -> void:
+	if fallback_hud == null:
+		return
+	var needs_fallback := not is_instance_valid(speed_needle) \
+		or not is_instance_valid(rpm_needle) \
+		or not is_instance_valid(screen_mesh) \
+		or not is_instance_valid(screen_viewport)
+	fallback_hud.visible = needs_fallback
+
+
+## ---------- دوال قراءة آمنة ----------
+
+func _get_value(key: String, default_value: Variant) -> Variant:
+	if _spec == null:
+		return default_value
+	var v = _spec.get(key)
+	return default_value if v == null else v
+
+
+func _get_float(key: String, default_value: float) -> float:
+	return float(_get_value(key, default_value))

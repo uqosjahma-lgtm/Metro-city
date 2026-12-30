@@ -1,0 +1,120 @@
+# Main.gd
+extends Node3D
+
+## السيارات المتاحة (تُضاف في Inspector)
+@export var cars: Array[Node3D] = []
+@export var main_camera: Camera3D
+@export var rear_camera: Camera3D
+
+## HUD
+@export var hud_speed_label: Label
+@export var hud_gear_label: Label
+
+## حركة المرور
+@export var traffic_spawner: Node
+@export var npc_density: float = 1.5
+
+const GEAR_DRIVE := "D"
+const GEAR_NEUTRAL := "N"
+const GEAR_REVERSE := "R"
+const MS_TO_KMH := 3.6
+
+var _active_index: int = 0
+var _gears: Array[String] = []
+
+
+func _ready() -> void:
+	for i in cars.size():
+		_gears.append(GEAR_NEUTRAL)
+	_apply_traffic_density()
+	_update_active_car()
+
+
+func _process(_delta: float) -> void:
+	if cars.is_empty():
+		return
+
+	if Input.is_action_just_pressed("switch_car"):
+		_active_index = (_active_index + 1) % cars.size()
+		_update_active_car()
+
+	_handle_gear_input()
+
+	var car := _get_active_car()
+	if car == null:
+		return
+
+	var speed_kmh := get_car_speed_kmh(car)
+	var gear := _gears[_active_index]
+
+	if is_instance_valid(hud_speed_label):
+		hud_speed_label.text = "%d km/h" % int(round(speed_kmh))
+	if is_instance_valid(hud_gear_label):
+		hud_gear_label.text = "REV" if gear == GEAR_REVERSE else gear
+
+	_update_rear_camera(gear)
+
+
+## ---------- السرعة ----------
+
+## تحويل السرعة من m/s إلى km/h (× 3.6)
+func get_car_speed_kmh(car: Node3D) -> float:
+	if not is_instance_valid(car):
+		return 0.0
+	var v: Variant = car.get("linear_velocity")
+	if v == null:
+		v = car.get("velocity")
+	if v is Vector3:
+		return (v as Vector3).length() * MS_TO_KMH
+	return 0.0
+
+
+## ---------- نظام الغيار ----------
+
+func _handle_gear_input() -> void:
+	if _gears.is_empty():
+		return
+	if Input.is_action_just_pressed("gear_drive"):
+		_gears[_active_index] = GEAR_DRIVE
+	elif Input.is_action_just_pressed("gear_neutral"):
+		_gears[_active_index] = GEAR_NEUTRAL
+	elif Input.is_action_just_pressed("gear_reverse"):
+		_gears[_active_index] = GEAR_REVERSE
+
+
+## ---------- كاميرا الرجوع ----------
+
+## كاميرا الرجوع تظهر فقط عند R
+func _update_rear_camera(gear: String) -> void:
+	var reversing := gear == GEAR_REVERSE
+	if is_instance_valid(rear_camera):
+		rear_camera.current = reversing
+	if is_instance_valid(main_camera):
+		main_camera.current = not reversing
+
+
+## ---------- تبديل السيارات ----------
+
+func _update_active_car() -> void:
+	var car := _get_active_car()
+	if car == null:
+		return
+	if is_instance_valid(hud_gear_label):
+		hud_gear_label.text = _gears[_active_index]
+	_update_rear_camera(_gears[_active_index])
+
+
+func _get_active_car() -> Node3D:
+	if _active_index < 0 or _active_index >= cars.size():
+		return null
+	var car := cars[_active_index]
+	return car if is_instance_valid(car) else null
+
+
+## ---------- الكثافة المرورية ----------
+
+func _apply_traffic_density() -> void:
+	if not is_instance_valid(traffic_spawner):
+		return
+	if traffic_spawner.has_method("set_density"):
+		traffic_spawner.call("set_density", npc_density)

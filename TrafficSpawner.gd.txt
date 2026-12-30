@@ -1,0 +1,139 @@
+# TrafficSpawner.gd
+extends Node3D
+
+## أنواع سيارات NPC (Mercedes, BMW, Hyundai, BYD)
+@export var npc_scenes: Array[PackedScene] = []
+@export var spawn_points: Array[Node3D] = []
+@export var npc_parent: Node3D
+@export var player_car: Node3D
+
+## الكثافة
+@export var base_npc_count: int = 12
+@export var max_npc_count: int = 40
+@export var density_multiplier: float = 1.0
+@export var spawn_interval: float = 1.5
+@export var despawn_distance: float = 250.0
+
+## دوران العجلات الأمامية
+@export var front_wheel_paths: Array[NodePath] = []
+@export var steer_smooth_speed: float = 6.0
+@export var max_steer_deg: float = 25.0
+@export var steer_wobble_speed: float = 0.8
+
+var _spawn_timer: float = 0.0
+var _npcs: Array[Node3D] = []
+var _npc_phase: Dictionary = {}
+var _npc_steer: Dictionary = {}
+
+
+func _ready() -> void:
+	if not is_instance_valid(npc_parent):
+		npc_parent = self
+	_fill_initial_traffic()
+
+
+func _process(delta: float) -> void:
+	_cleanup_npcs()
+	_update_npc_steering(delta)
+
+	_spawn_timer -= delta
+	if _spawn_timer <= 0.0:
+		_spawn_timer = spawn_interval
+		if _npcs.size() < _get_target_count():
+			_spawn_npc()
+
+
+## ---------- الكثافة ----------
+
+## تُستدعى من Main.gd
+func set_density(multiplier: float) -> void:
+	density_multiplier = clampf(multiplier, 0.1, 5.0)
+
+
+func _get_target_count() -> int:
+	return mini(int(round(base_npc_count * density_multiplier)), max_npc_count)
+
+
+func _fill_initial_traffic() -> void:
+	var target := _get_target_count()
+	for i in target:
+		_spawn_npc()
+
+
+## ---------- الإنشاء ----------
+
+func _spawn_npc() -> void:
+	if npc_scenes.is_empty() or spawn_points.is_empty():
+		return
+	if not is_instance_valid(npc_parent):
+		return
+
+	var scene: PackedScene = npc_scenes.pick_random()
+	var point: Node3D = spawn_points.pick_random()
+	if scene == null or not is_instance_valid(point):
+		return
+
+	var npc := scene.instantiate() as Node3D
+	if npc == null:
+		return
+
+	npc_parent.add_child(npc)
+	npc.global_transform = point.global_transform
+
+	# منع الأضواء المكررة: إزالة أي SpotLight3D موجود داخل NPC
+	_strip_spotlights(npc)
+
+	_npcs.append(npc)
+	_npc_phase[npc] = randf() * TAU
+	_npc_steer[npc] = 0.0
+
+
+## إزالة كل SpotLight3D داخل سيارة NPC (بدون find_child)
+func _strip_spotlights(node: Node) -> void:
+	for child in node.get_children():
+		if child is SpotLight3D:
+			child.queue_free()
+		else:
+			_strip_spotlights(child)
+
+
+## ---------- الإزالة ----------
+
+func _cleanup_npcs() -> void:
+	var player_pos := Vector3.ZERO
+	var has_player := is_instance_valid(player_car)
+	if has_player:
+		player_pos = player_car.global_position
+
+	for i in range(_npcs.size() - 1, -1, -1):
+		var npc := _npcs[i]
+		if not is_instance_valid(npc):
+			_npcs.remove_at(i)
+			continue
+		if has_player and npc.global_position.distance_to(player_pos) > despawn_distance:
+			_npc_phase.erase(npc)
+			_npc_steer.erase(npc)
+			npc.queue_free()
+			_npcs.remove_at(i)
+
+
+## ---------- دوران العجلات الأمامية ----------
+
+func _update_npc_steering(delta: float) -> void:
+	for npc in _npcs:
+		if not is_instance_valid(npc):
+			continue
+
+		var phase: float = _npc_phase.get(npc, 0.0) + delta * steer_wobble_speed
+		_npc_phase[npc] = phase
+
+		# زاوية توجيه هادئة تحاكي تصحيح المسار
+		var target_deg := sin(phase) * max_steer_deg * 0.3
+		var current: float = _npc_steer.get(npc, 0.0)
+		current = lerpf(current, target_deg, clampf(steer_smooth_speed * delta, 0.0, 1.0))
+		_npc_steer[npc] = current
+
+		for path in front_wheel_paths:
+			var wheel := npc.get_node_or_null(path) as Node3D
+			if is_instance_valid(wheel):
+				wheel.rotation.y = deg_to_rad(current)
