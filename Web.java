@@ -8,7 +8,9 @@ import android.webkit.*;
 public class Web {
 	private static WebView view;
 
-	public static void show(final Activity a, final int x, final int y, final int w, final int h, final boolean videoOnly) {
+	// the page keeps one size (baseW x baseH) and is only scaled, so the video never restarts
+	public static void show(final Activity a, final int x, final int y, final int w, final int h,
+			final int baseW, final int baseH, final boolean small) {
 		a.runOnUiThread(() -> {
 			if (view == null) {
 				view = new WebView(a);
@@ -17,35 +19,30 @@ public class Web {
 				s.setDomStorageEnabled(true);
 				s.setMediaPlaybackRequiresUserGesture(false);
 				s.setUserAgentString("Mozilla/5.0 (Linux; Android 10; K) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Mobile Safari/537.36");
+				CookieManager.getInstance().setAcceptCookie(true);
+				CookieManager.getInstance().setAcceptThirdPartyCookies(view, true);
 				view.setWebChromeClient(new WebChromeClient());
 				view.setWebViewClient(new WebViewClient() {
 					@Override
 					public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-						// block intent:// and vnd.youtube:// which would open the app
 						String scheme = r.getUrl().getScheme();
 						return scheme == null || !scheme.startsWith("http");
 					}
 				});
-				((ViewGroup) a.getWindow().getDecorView()).addView(view, w, h);
+				((ViewGroup) a.getWindow().getDecorView()).addView(view, baseW, baseH);
 				view.loadUrl("https://m.youtube.com");
 			}
-			ViewGroup.LayoutParams lp = view.getLayoutParams();
-			lp.width = w;
-			lp.height = h;
-			view.setLayoutParams(lp);
-			// small screen: the video fills it
+			float scale = Math.min((float) w / view.getLayoutParams().width, (float) h / view.getLayoutParams().height);
+			view.setPivotX(0f);
+			view.setPivotY(0f);
+			view.setScaleX(scale);
+			view.setScaleY(scale);
+			view.setX(x + (w - view.getLayoutParams().width * scale) / 2f);
+			view.setY(y + (h - view.getLayoutParams().height * scale) / 2f);
+			// on the small screen hide YouTube's top bar so the video is bigger
 			view.evaluateJavascript("(function(){var s=document.getElementById('pip');"
 				+ "if(!s){s=document.createElement('style');s.id='pip';document.head.appendChild(s);}"
-				+ "s.textContent=" + (videoOnly ? "'video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;object-fit:contain;background:#000}'" : "''") + ";})()", null);
-			view.setX(x);
-			view.setY(y);
-		});
-	}
-
-	// moved off-screen instead of destroyed, so the sound keeps playing
-	public static void hide(final Activity a) {
-		a.runOnUiThread(() -> {
-			if (view != null) view.setX(-100000f);
+				+ "s.textContent='" + (small ? "ytm-mobile-topbar-renderer,#header-bar{display:none!important}" : "") + "';})()", null);
 		});
 	}
 }

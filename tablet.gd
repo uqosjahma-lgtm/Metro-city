@@ -7,6 +7,7 @@ var open := false
 var tab := 0  # 0 map, 1 YouTube, 2 settings
 var runtime
 var web_rect := Rect2i()
+var web_made := false
 var web_state := 0  # 0 hidden, 1 tablet, 2 driving screen
 var pip := false
 
@@ -60,7 +61,12 @@ func _input(e: InputEvent) -> void:
 
 func _screen() -> Rect2:  # while driving: on the car's own screen
 	if main.hud.interior:
-		return car.cockpit.center_rect()
+		var c: Rect2 = car.cockpit.center_rect()
+		if not c.has_area():
+			return c
+		var size_big := c.size * 1.6
+		var x := minf(c.position.x, get_viewport_rect().size.x - 425.0 - size_big.x)
+		return Rect2(Vector2(x, c.end.y - size_big.y), size_big)
 	return Rect2(get_viewport_rect().size.x - 500, 108, 470, 250)
 
 func _mini(i: int) -> Rect2:  # 0 close, 1 enlarge
@@ -73,25 +79,26 @@ func _process(_d: float) -> void:
 			state = 1
 		elif pip or (open and tab == 1 and not main.hud.interior):
 			state = 2
-	var area := Rect2()
-	if state == 1:
-		area = Rect2(_window().position + Vector2(82, 10), _window().size - Vector2(92, 20))
-	elif state == 2:
+	var tab_area := Rect2(_window().position + Vector2(82, 10), _window().size - Vector2(92, 20))
+	var area := tab_area
+	if state == 2:
 		area = _screen()
 		if not area.has_area() or not get_viewport_rect().intersects(area):
-			state = 0  # the driver is looking away
+			state = 0
+	if state == 0 and web_made:  # never off-screen, or YouTube pauses: small thumbnail
+		state = 3
+		area = Rect2(30, 120, 150, 80)
 	var k := Vector2(DisplayServer.window_get_size()) / get_viewport_rect().size
 	var px := Rect2i(Vector2i(area.position * k), Vector2i(area.size * k))
 	var moved := (px.position - web_rect.position).length() > 2 or (px.size - web_rect.size).length() > 2
-	if state != web_state or (state != 0 and moved):
-		web_state = state
-		web_rect = px
+	if state != 0 and (state != web_state or moved):
 		var view = JavaClassWrapper.wrap("com.example.metrocity.Web")  # Web.java
 		if view != null:
-			if state == 0:
-				view.hide(runtime.getActivity())
-			else:
-				view.show(runtime.getActivity(), px.position.x, px.position.y, px.size.x, px.size.y, state == 2)
+			var base := Vector2i(tab_area.size * k)
+			view.show(runtime.getActivity(), px.position.x, px.position.y, px.size.x, px.size.y, base.x, base.y, state != 1)
+			web_made = true
+		web_rect = px
+	web_state = state
 	queue_redraw()
 
 func _box(r: Rect2, color: Color, radius: int) -> void:
