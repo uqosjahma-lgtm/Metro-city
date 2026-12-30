@@ -3,6 +3,8 @@ extends Control
 signal camera_pressed
 signal quality_pressed
 signal rev_pressed
+signal car_pressed
+var car_name := ""
 var interior := false
 var look := Vector2.ZERO  # driver head: yaw, pitch
 var rev_on := false
@@ -21,7 +23,8 @@ func _rects() -> Dictionary:
 		"left": Rect2(40, s.y - 200, 160, 160), "right": Rect2(230, s.y - 200, 160, 160),
 		"gas": Rect2(s.x - 200, s.y - 260, 160, 220), "brake": Rect2(s.x - 390, s.y - 200, 160, 160),
 		"hand": Rect2(s.x - 390, s.y - 350, 160, 120),
-		"cam": Rect2(s.x - 150, 20, 130, 80), "rev": Rect2(s.x - 450, 20, 130, 80), "view": Rect2(s.x - 600, 20, 130, 80) if interior and look != Vector2.ZERO else Rect2(),
+		"cam": Rect2(s.x - 150, 20, 130, 80), "rev": Rect2(s.x - 450, 20, 130, 80), "view": Rect2(s.x - 600, 20, 130, 80) if look != Vector2.ZERO else Rect2(),
+		"car": Rect2(s.x - 750, 20, 130, 80),
 		"gfx": Rect2(s.x - 300, 20, 130, 80)}
 
 func _hit(p: Vector2) -> String:
@@ -36,11 +39,12 @@ func _input(e: InputEvent) -> void:
 	if e is InputEventScreenTouch:
 		if e.pressed:
 			var id := _hit(e.position)
-			fingers[e.index] = id if id != "" or not interior else "look"
+			fingers[e.index] = id if id != "" else "look"
 			if id == "cam" or id == "view": look = Vector2.ZERO
 			if id == "cam": camera_pressed.emit()
 			if id == "rev": rev_pressed.emit()
 			if id == "gfx": quality_pressed.emit()
+			if id == "car": car_pressed.emit()
 		else:
 			fingers.erase(e.index)
 	elif e is InputEventScreenDrag:
@@ -125,6 +129,11 @@ func _draw() -> void:  # frosted-glass buttons with icons
 			"view":
 				draw_arc(o + Vector2(0, -10), 16, 0.5, TAU - 0.5, 24, ink, 4)
 				label = "RESET"
+			"car":
+				draw_rect(Rect2(o + Vector2(-28, -14), Vector2(56, 16)), ink)
+				draw_circle(o + Vector2(-16, 4), 7, ink)
+				draw_circle(o + Vector2(16, 4), 7, ink)
+				label = car_name
 			"gfx":
 				for i in 3:
 					draw_rect(Rect2(o + Vector2(-20 + i * 15, -i * 10), Vector2(10, 8 + i * 10)), ink)

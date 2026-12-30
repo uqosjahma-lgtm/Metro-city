@@ -1,5 +1,7 @@
 extends Node3D
 
+const Cars := preload("res://cars.gd")
+const CarScript := preload("res://car.gd")
 const BLOCK := 60.0
 const ROAD := 14.0
 const N := 5
@@ -59,6 +61,13 @@ func _ready() -> void:
 	tablet = preload("res://tablet.gd").new()
 	layer.add_child(tablet)
 	tablet.setup(car, self)
+	var traffic = preload("res://cars.gd").new()
+	add_child(traffic)
+	traffic.setup(car, 4 if OS.get_processor_count() <= 4 else 7)
+	hud.car_name = Cars.LIST[CarScript.choice][1]
+	hud.car_pressed.connect(func():
+		CarScript.choice = (CarScript.choice + 1) % Cars.LIST.size()
+		get_tree().reload_current_scene())
 	_set_quality(0 if OS.get_processor_count() <= 4 else (1 if OS.has_feature("web") else 2))
 
 func _set_quality(q: int) -> void:
@@ -165,7 +174,7 @@ func _process(delta: float) -> void:
 	var t := car.get_global_transform_interpolated()
 	var fwd := t.basis.z
 	if cam_mode == 2:  # inside
-		cam.global_position = t * Vector3(0.378, 1.05, -0.08)
+		cam.global_position = t * Cars.eye(CarScript.choice)
 		var aim := Basis(Vector3.UP, hud.look.x) * Basis(Vector3.RIGHT, -hud.look.y)
 		cam.look_at(cam.global_position + t.basis * (aim * Vector3(0, -0.14, 1)), t.basis.y)
 		cam.fov = 75.0
@@ -174,7 +183,7 @@ func _process(delta: float) -> void:
 	_place_youtube()
 	var kmh: float = hud.speed
 	yaw = lerp_angle(yaw, atan2(fwd.x, fwd.z), 1.0 - exp(-5.0 * delta))
-	var back := Vector3(sin(yaw), 0, cos(yaw)) * (-1.0 if cam_mode == 0 else 1.0)
+	var back := Vector3(sin(yaw + hud.look.x), 0, cos(yaw + hud.look.x)) * (-1.0 if cam_mode == 0 else 1.0)
 	cam.global_position = t.origin + back * 7.2 + Vector3.UP * 2.7
 	cam.look_at(t.origin + Vector3.UP * 0.9)
 	cam.fov = lerpf(cam.fov, 68.0 + minf(kmh, 150.0) * 0.08, 1.0 - exp(-3.0 * delta))

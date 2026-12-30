@@ -7,7 +7,7 @@ var open := false
 var tab := 0  # 0 map, 1 YouTube, 2 settings
 var runtime
 var web_rect := Rect2i()
-var web_made := false
+static var web_made := false
 var web_state := 0  # 0 hidden, 1 tablet, 2 driving screen
 var pip := false
 

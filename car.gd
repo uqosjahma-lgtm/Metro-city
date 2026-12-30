@@ -8,6 +8,8 @@ const WHEELS := {  # wheel meshes inside the GLB
 	"rl": ["Object_4", "Object_5", "Object_19"], "rr": ["Object_6", "Object_7", "Object_20"]}
 const POWER := 3800.0
 var throttle := 0.0
+static var choice := 0
+const Cars := preload("res://cars.gd")
 var handbraking := false
 var cockpit
 
@@ -21,10 +23,17 @@ func _ready() -> void:
 	cs.shape = shape
 	cs.position.y = 0.4
 	add_child(cs)
-	var model: Node3D = load(MODEL).instantiate()
-	model.scale = Vector3.ONE * SCALE
-	model.rotation.y = PI  # this model faces -Z
-	model.position = Vector3(0, 0.457, -0.026)
+	var spec: Array = Cars.LIST[choice]
+	if not ResourceLoader.exists("res://%s.glb" % spec[0]):
+		choice = 0
+		spec = Cars.LIST[0]
+	var model: Node3D = load("res://%s.glb" % spec[0]).instantiate()
+	if choice == 0:
+		model.scale = Vector3.ONE * SCALE
+		model.rotation.y = PI  # this model faces -Z
+		model.position = Vector3(0, 0.457, -0.026)
+	else:  # prepared files: real size, facing +Z, standing on y = 0
+		model.position.y = -0.1 - spec[2]
 	add_child(model)
 	for id in WHEELS:
 		_add_wheel(id, model)
@@ -35,7 +44,8 @@ func _ready() -> void:
 func _add_wheel(id: String, model: Node3D) -> void:
 	var front: bool = id[0] == "f"
 	var w := VehicleWheel3D.new()
-	w.wheel_radius = RADIUS
+	var spec: Array = Cars.LIST[choice]
+	w.wheel_radius = spec[2]
 	w.wheel_rest_length = 0.15
 	w.suspension_travel = 0.2
 	w.suspension_stiffness = 40.0
@@ -46,13 +56,13 @@ func _add_wheel(id: String, model: Node3D) -> void:
 	w.wheel_roll_influence = 0.2
 	w.use_as_steering = front
 	w.use_as_traction = not front
-	var center := Vector3(0.82 if id[1] == "l" else -0.82, -0.1, 1.41 if front else -1.41)
+	var center := Vector3(spec[3] if id[1] == "l" else -spec[3], -0.1, spec[4] if front else spec[5])
 	w.position = center + Vector3.UP * w.wheel_rest_length
 	add_child(w)
 	var pivot := Node3D.new()
 	pivot.position.y = -w.wheel_rest_length  # exact wheel center
 	w.add_child(pivot)
-	for part_name in WHEELS[id]:
+	for part_name in (WHEELS[id] if choice == 0 else ["wheel_" + id]):
 		var part := model.find_child(part_name, true, false) as Node3D
 		if part:
 			part.reparent(pivot)

@@ -1,6 +1,7 @@
 extends Node3D
 # steering wheel (split from the GLB at runtime), digital cluster, skid marks
 
+const Cars := preload("res://cars.gd")
 const YT := Rect2(314, 40, 152, 180)
 const MID := Vector3(-0.358, -0.03, -0.03)
 const C := Vector3(-0.435, 0.22, -0.555)  # wheel center, model space
@@ -24,13 +25,20 @@ func setup(c: VehicleBody3D, model: Node3D) -> void:
 	pivot.position = C
 	pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	model.add_child(pivot)
-	for n in ["Object_14", "Object_26", "Object_31"]:
+	var stock: bool = c.choice == 0  # Jaecoo-only parts
+	for n in (["Object_14", "Object_26", "Object_31"] if stock else []):
 		_split(model, model.find_child(n, true, false) as MeshInstance3D)
 	_lift_blacks(model)
-	for n in ["Object_12", "Object_15", "Object_31", "Object_32"]:
+	for n in (["Object_12", "Object_15", "Object_31", "Object_32"] if stock else []):
 		_trim(model, model.find_child(n, true, false) as MeshInstance3D)
 	_build_screen()
-	_build_cabin()
+	if stock:
+		_build_cabin()
+	else:  # same digital screens, moved to this car's driver position
+		screen.position += Cars.eye(c.choice) - Cars.eye(0)
+		for part in screen.get_children():
+			if part is MeshInstance3D:
+				part.mesh.material.no_depth_test = true
 	_build_skids()
 
 func _split(model: Node3D, mi: MeshInstance3D) -> void:
