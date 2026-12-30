@@ -4,6 +4,7 @@ signal camera_pressed
 signal quality_pressed
 signal rev_pressed
 var interior := false
+var yt_rect := Rect2()
 
 var speed := 0.0
 var quality_name := ""
@@ -20,7 +21,7 @@ func _rects() -> Dictionary:
 		"gas": Rect2(s.x - 200, s.y - 260, 160, 220), "brake": Rect2(s.x - 390, s.y - 200, 160, 160),
 		"hand": Rect2(s.x - 390, s.y - 350, 160, 120),
 		"cam": Rect2(s.x - 150, 20, 130, 80), "rev": Rect2(s.x - 450, 20, 130, 80),
-		"yt": Rect2(s.x - 600, 20, 130, 80) if interior and not OS.has_feature("web") else Rect2(), "gfx": Rect2(s.x - 300, 20, 130, 80)}
+		"yt": Rect2(yt_rect.position - Vector2(30, 0), yt_rect.size) if not OS.has_feature("web") else Rect2(), "gfx": Rect2(s.x - 300, 20, 130, 80)}
 
 func _hit(p: Vector2) -> String:
 	var r := _rects()
@@ -37,7 +38,7 @@ func _input(e: InputEvent) -> void:
 			fingers[e.index] = id
 			if id == "cam": camera_pressed.emit()
 			if id == "rev": rev_pressed.emit()
-			if id == "yt": OS.shell_open("https://m.youtube.com")
+			if id == "yt": OS.shell_open("https://www.youtube.com")
 			if id == "gfx": quality_pressed.emit()
 		else:
 			fingers.erase(e.index)
@@ -60,7 +61,7 @@ func _draw() -> void:
 	var r := _rects()
 	draw_set_transform(Vector2(30, 0))
 	for id in r:
-		if not r[id].has_area():
+		if not r[id].has_area() or id == "yt":
 			continue
 		draw_rect(r[id], Color(0, 0, 0, 0.65 if id in fingers.values() else 0.35))
 		draw_string(font, r[id].position + Vector2(0, r[id].size.y / 2 + 12), labels[id], HORIZONTAL_ALIGNMENT_CENTER, r[id].size.x, 32)

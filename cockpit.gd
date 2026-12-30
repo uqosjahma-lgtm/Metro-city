@@ -1,6 +1,8 @@
 extends Node3D
 # steering wheel (split from the GLB at runtime), digital cluster, skid marks
 
+const YT := Rect2(314, 40, 152, 180)
+const MID := Vector3(-0.358, -0.03, -0.03)
 const C := Vector3(-0.435, 0.22, -0.555)  # wheel center, model space
 var axis := Vector3(0, 0.437, 0.9).normalized()  # points at the driver
 var car: VehicleBody3D
@@ -23,6 +25,8 @@ func setup(c: VehicleBody3D, model: Node3D) -> void:
 	for n in ["Object_14", "Object_26", "Object_31"]:
 		_split(model, model.find_child(n, true, false) as MeshInstance3D)
 	_lift_blacks(model)
+	for n in ["Object_12", "Object_15", "Object_31", "Object_32"]:
+		_trim(model, model.find_child(n, true, false) as MeshInstance3D)
 	_build_screen()
 	_build_skids()
 
@@ -101,7 +105,7 @@ func _build_screen() -> void:
 	_quad(Vector3.ZERO, Vector2(0.29, 0.125), Color(0.25, 0.27, 0.3), 1)  # frame
 	cluster = _view(Vector2i(480, 200), _paint_cluster)
 	_quad(Vector3(0, 0, -0.001), Vector2(0.276, 0.115), Color.WHITE, 2).albedo_texture = cluster.get_texture()
-	var mid := Vector3(-0.358, -0.03, -0.03)  # car center line
+	var mid := MID  # car center line
 	_quad(mid, Vector2(0.32, 0.2), Color(0.25, 0.27, 0.3), 1)
 	menu = _view(Vector2i(480, 300), _paint_menu)
 	center = _quad(mid + Vector3(0, 0, -0.001), Vector2(0.305, 0.185), Color.WHITE, 2)
@@ -126,32 +130,100 @@ func _lift_blacks(model: Node3D) -> void:
 func _text(c: Control, t: String, pos: Vector2, size: int, color := Color.WHITE) -> void:
 	c.draw_string(ThemeDB.fallback_font, pos - Vector2(150, 0), t, HORIZONTAL_ALIGNMENT_CENTER, 300, size, color)
 
+func _dial(c: Control, p: Vector2, value: float, label: String, num: String) -> void:
+	var ink := Color(0.08, 0.1, 0.14)
+	c.draw_circle(p, 70, Color(0.98, 0.99, 1.0))
+	c.draw_arc(p, 70, 0, TAU, 48, Color(0.55, 0.62, 0.72), 3)
+	for i in 11:
+		var d := Vector2.from_angle(PI * (0.75 + 0.15 * i))
+		c.draw_line(p + d * 58, p + d * 67, ink, 2)
+	c.draw_line(p, p + Vector2.from_angle(PI * (0.75 + 1.5 * clampf(value, 0, 1))) * 56, Color(0.05, 0.4, 0.85), 4)
+	c.draw_circle(p, 6, ink)
+	_text(c, num, p + Vector2(0, 40), 26, ink)
+	_text(c, label, p + Vector2(0, 58), 14, ink)
+
 func _paint_cluster(c: Control) -> void:
-	var cyan := Color(0.3, 0.85, 1.0)
-	var dim := Color(0.15, 0.2, 0.26)
-	c.draw_rect(Rect2(0, 0, 480, 200), Color(0.01, 0.02, 0.05))
-	for side in [[80.0, clampf(kmh / 220.0, 0, 1), "SPEED"], [400.0, clampf(rpm / 6000.0, 0, 1), "POWER"]]:
-		var p := Vector2(side[0], 105)
-		c.draw_arc(p, 62, PI * 0.75, PI * 2.25, 40, dim, 10)
-		c.draw_arc(p, 62, PI * 0.75, PI * (0.75 + 1.5 * side[1]), 40, cyan, 10)
-		_text(c, side[2], p + Vector2(0, 8), 20, cyan)
-	_text(c, "%d" % roundi(kmh), Vector2(240, 112), 84)
-	_text(c, "km/h", Vector2(240, 138), 18, cyan)
+	var ink := Color(0.08, 0.1, 0.14)
+	var dim := Color(0.55, 0.6, 0.68)
+	c.draw_rect(Rect2(0, 0, 480, 200), Color(0.8, 0.85, 0.91))
+	_dial(c, Vector2(82, 108), kmh / 220.0, "km/h", "%d" % roundi(kmh))
+	_dial(c, Vector2(398, 108), rpm / 6000.0, "RPM x1000", "%.1f" % (rpm / 1000.0))
 	for i in 4:
 		var g: String = "PRND"[i]
-		_text(c, g, Vector2(186 + i * 36, 182), 34, Color.WHITE if g == gear else dim)
+		_text(c, g, Vector2(192 + i * 32, 38), 30, Color(0.0, 0.35, 0.8) if g == gear else dim)
+	var red: bool = car.handbraking or car.brake > 5.0
+	var body := PackedVector2Array([Vector2(176, 140), Vector2(178, 116), Vector2(205, 108), Vector2(222, 88), Vector2(278, 88), Vector2(300, 112), Vector2(306, 140)])
+	c.draw_colored_polygon(body, Color(0.3, 0.34, 0.4))
+	for x in [204.0, 280.0]:
+		c.draw_circle(Vector2(x, 141), 13, ink)
+	c.draw_rect(Rect2(176, 118, 8, 10), Color(1, 0.1, 0.05) if red else Color(0.5, 0.2, 0.2))
 	var blink := Time.get_ticks_msec() % 700 < 400
-	_text(c, "<<", Vector2(170, 36), 34, Color.GREEN if car.steering > 0.12 and blink else dim)
-	_text(c, ">>", Vector2(310, 36), 34, Color.GREEN if car.steering < -0.12 and blink else dim)
-	if car.handbraking or car.brake > 5.0:
-		_text(c, "BRAKE", Vector2(240, 36), 24, Color(1, 0.25, 0.2))
+	_text(c, "<<", Vector2(175, 76), 26, Color(0, 0.55, 0.2) if car.steering > 0.12 and blink else dim)
+	_text(c, ">>", Vector2(305, 76), 26, Color(0, 0.55, 0.2) if car.steering < -0.12 and blink else dim)
+	if red:
+		_text(c, "BRAKE", Vector2(240, 182), 24, Color(0.8, 0.05, 0.05))
 
 func _paint_menu(c: Control) -> void:
-	c.draw_rect(Rect2(0, 0, 480, 300), Color(0.03, 0.05, 0.09))
-	_text(c, "JAECOO", Vector2(240, 60), 34)
-	c.draw_rect(Rect2(140, 110, 200, 90), Color(0.8, 0.05, 0.05))
-	_text(c, "YouTube", Vector2(240, 167), 40)
-	_text(c, "R = rear camera", Vector2(240, 260), 24, Color(0.5, 0.7, 0.9))
+	var ink := Color(0.1, 0.13, 0.18)
+	c.draw_rect(Rect2(0, 0, 480, 300), Color(0.72, 0.77, 0.83))
+	for x in [14.0, 164.0]:
+		c.draw_rect(Rect2(x, 40, 140, 180), Color(0.97, 0.98, 1.0))
+	var f := car.global_basis.z
+	_text(c, ["N", "W", "S", "E"][posmod(roundi(atan2(f.x, f.z) / (PI / 2)) + 2, 4)], Vector2(84, 140), 64, ink)
+	_text(c, "HEADING", Vector2(84, 200), 18, ink)
+	_text(c, Time.get_time_string_from_system().left(5), Vector2(234, 140), 40, ink)
+	_text(c, "TIME", Vector2(234, 200), 18, ink)
+	c.draw_rect(YT, Color.WHITE)
+	c.draw_rect(Rect2(YT.position + Vector2(30, 50), Vector2(92, 62)), Color(0.85, 0.02, 0.02))
+	var o := YT.position + Vector2(64, 64)
+	c.draw_colored_polygon(PackedVector2Array([o, o + Vector2(30, 17), o + Vector2(0, 34)]), Color.WHITE)
+	_text(c, "YouTube", YT.position + Vector2(76, 160), 26, ink)
+
+# screen-space rectangle of the YouTube card, empty when it is not showing
+func youtube_rect() -> Rect2:
+	var cam := get_viewport().get_camera_3d()
+	if not screen.visible or center.albedo_texture != menu.get_texture() or cam == null:
+		return Rect2()
+	var t := screen.get_global_transform_interpolated()
+	var r := Rect2()
+	for i in 2:
+		var px: Vector2 = YT.position + YT.size * i
+		var local := MID + Vector3((0.5 - px.x / 480.0) * 0.305, (0.5 - px.y / 300.0) * 0.185, 0)
+		var p := cam.unproject_position(t * local)
+		r = Rect2(p, Vector2.ZERO) if i == 0 else r.expand(p)
+	return r
+
+# tan leather low, brushed metal strip, matte black top
+func _trim(model: Node3D, mi: MeshInstance3D) -> void:
+	if mi == null or mi.mesh == null:
+		return
+	var to_model := model.global_transform.affine_inverse() * mi.global_transform
+	var mats := []
+	for spec in [[Color(0.72, 0.52, 0.32), 0.0, 0.65], [Color(0.6, 0.6, 0.62), 0.8, 0.38], [Color(0.09, 0.09, 0.095), 0.0, 0.95]]:
+		var m := StandardMaterial3D.new()
+		m.albedo_color = spec[0]
+		m.metallic = spec[1]
+		m.roughness = spec[2]
+		m.cull_mode = BaseMaterial3D.CULL_DISABLED
+		mats.append(m)
+	var out := ArrayMesh.new()
+	for s in mi.mesh.get_surface_count():
+		var a := mi.mesh.surface_get_arrays(s)
+		if a.is_empty() or a[Mesh.ARRAY_INDEX] == null:
+			return
+		var verts: PackedVector3Array = a[Mesh.ARRAY_VERTEX]
+		var idx: PackedInt32Array = a[Mesh.ARRAY_INDEX]
+		var bands := [PackedInt32Array(), PackedInt32Array(), PackedInt32Array()]
+		for i in range(0, idx.size(), 3):
+			var y := (to_model * ((verts[idx[i]] + verts[idx[i + 1]] + verts[idx[i + 2]]) / 3.0)).y
+			var b := 0 if y < 0.08 or mi.name == "Object_15" else (1 if y < 0.15 else 2)
+			bands[b].append_array(idx.slice(i, i + 3))
+		for b in 3:
+			if bands[b].size() > 0:
+				a[Mesh.ARRAY_INDEX] = bands[b]
+				out.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, a)
+				out.surface_set_material(out.get_surface_count() - 1, mats[b])
+	mi.mesh = out
 
 func set_interior(on: bool) -> void:
 	screen.visible = on
@@ -212,3 +284,4 @@ func _process(delta: float) -> void:
 	rpm = lerpf(rpm, target, 1.0 - exp(-8.0 * delta))
 	if screen.visible:
 		cluster.get_child(0).queue_redraw()
+		menu.get_child(0).queue_redraw()

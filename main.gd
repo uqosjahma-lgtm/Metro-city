@@ -13,6 +13,7 @@ var quality := 1
 var batches := {}
 var yaw := 0.0
 var rear
+var yt_css := ""
 
 func _ready() -> void:
 	_build_city()
@@ -155,9 +156,7 @@ func _physics_process(delta: float) -> void:
 	hud.speed = car.linear_velocity.length() * 3.6
 
 func _process(delta: float) -> void:
-	if hud.interior != (cam_mode == 2):
-		hud.interior = cam_mode == 2
-		_web_youtube(hud.interior)
+	hud.interior = cam_mode == 2
 	car.cockpit.set_interior(hud.interior)
 	var t := car.get_global_transform_interpolated()
 	var fwd := t.basis.z
@@ -165,7 +164,9 @@ func _process(delta: float) -> void:
 		cam.global_position = t * Vector3(0.378, 1.05, -0.08)
 		cam.look_at(cam.global_position + t.basis * Vector3(0, -0.14, 1), t.basis.y)
 		cam.fov = 75.0
+		_place_youtube()
 		return
+	_place_youtube()
 	var kmh: float = hud.speed
 	yaw = lerp_angle(yaw, atan2(fwd.x, fwd.z), 1.0 - exp(-5.0 * delta))
 	var back := Vector3(sin(yaw), 0, cos(yaw)) * (-1.0 if cam_mode == 0 else 1.0)
@@ -173,18 +174,26 @@ func _process(delta: float) -> void:
 	cam.look_at(t.origin + Vector3.UP * 0.9)
 	cam.fov = lerpf(cam.fov, 68.0 + minf(kmh, 150.0) * 0.08, 1.0 - exp(-3.0 * delta))
 
-# a real HTML link, so the browser does not block the new tab
-func _web_youtube(on: bool) -> void:
+# invisible real link lying over the YouTube card (not blocked like a scripted popup)
+func _place_youtube() -> void:
+	var r: Rect2 = car.cockpit.youtube_rect() if hud.interior else Rect2()
+	hud.yt_rect = r
 	if not OS.has_feature("web"):
 		return
+	var v := get_viewport().get_visible_rect().size
+	var css := "display:none"
+	if r.has_area():
+		css = "position:fixed;z-index:10;left:%.1f%%;top:%.1f%%;width:%.1f%%;height:%.1f%%" % [r.position.x / v.x * 100, r.position.y / v.y * 100, r.size.x / v.x * 100, r.size.y / v.y * 100]
+	if css == yt_css:
+		return
+	yt_css = css
 	JavaScriptBridge.eval("""
 		var a = document.getElementById('yt');
 		if (!a) {
 			a = document.createElement('a');
-			a.id = 'yt'; a.href = 'https://m.youtube.com'; a.target = '_blank'; a.rel = 'noopener noreferrer';
-			a.textContent = 'YouTube';
-			a.style.cssText = 'position:fixed;bottom:6px;left:50%;transform:translateX(-50%);padding:10px 18px;background:#c00;color:#fff;border-radius:10px;font:bold 16px sans-serif;z-index:10';
+			a.id = 'yt'; a.href = 'https://www.youtube.com'; a.target = '_blank'; a.rel = 'noopener noreferrer';
+			a.setAttribute('aria-label', 'YouTube');
 			document.body.appendChild(a);
 		}
-		a.style.display = '""" + ("block" if on else "none") + """';
+		a.style.cssText = '""" + css + """';
 	""", true)
