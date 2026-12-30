@@ -62,7 +62,7 @@ func _ready() -> void:
 	tablet.setup(car, self)
 	fx = preload("res://fx.gd").new()
 	layer.add_child(fx)
-	layer.move_child(fx, 0)  # under the buttons
+	layer.move_child(fx, 0) # under the buttons
 	fx.setup(self)
 	hud.rain_pressed.connect(fx.next_level)
 	_set_quality(0 if OS.get_processor_count() <= 4 else (1 if OS.has_feature("web") else 2))
@@ -89,11 +89,11 @@ func _box(size: Vector3, pos: Vector3, color: Color, solid := false) -> void:
 		body.position = pos
 		add_child(body)
 
-func _flush() -> void:  # one draw batch per color
+func _flush() -> void: # one draw batch per color
 	for color in batches:
 		var mat := StandardMaterial3D.new()
 		mat.albedo_color = color
-		mat.roughness = 0.15 if color.b > color.r * 1.8 else 0.9  # glass vs matte
+		mat.roughness = 0.15 if color.b > color.r * 1.8 else 0.9 # glass vs matte
 		mat.metallic = 0.6 if mat.roughness < 0.5 else 0.0
 		var mesh := BoxMesh.new()
 		mesh.material = mat
@@ -118,10 +118,10 @@ func _build_city() -> void:
 		var p := -half + i * BLOCK
 		for s in N:
 			var mid := -half + (s + 0.5) * BLOCK
-			for side in [-0.2, 0.2]:  # double center line, gap at junctions
+			for side in [-0.2, 0.2]: # double center line, gap at junctions
 				_box(Vector3(0.12, 0.02, inner - 8), Vector3(p + side, 0.01, mid), yellow)
 				_box(Vector3(inner - 8, 0.02, 0.12), Vector3(mid, 0.01, p + side), yellow)
-			for end in [-1.0, 1.0]:  # crosswalks
+			for end in [-1.0, 1.0]: # crosswalks
 				var q: float = mid + end * (inner / 2.0 - 1.5)
 				for k in range(-5, 6, 2):
 					_box(Vector3(0.6, 0.02, 2.5), Vector3(p + k, 0.012, q), white)
@@ -134,7 +134,7 @@ func _build_city() -> void:
 		for z in N:
 			var c := Vector3(-half + (x + 0.5) * BLOCK, 0, -half + (z + 0.5) * BLOCK)
 			_box(Vector3(inner, 0.04, inner), c + Vector3(0, 0.01, 0), Color(0.56, 0.55, 0.52))
-			for k in [-15.0, 0.0, 15.0]:  # trees and lamps along the sidewalk
+			for k in [-15.0, 0.0, 15.0]: # trees and lamps along the sidewalk
 				for edge in [-1.0, 1.0]:
 					var t := c + Vector3(edge * (inner / 2.0 - 1.2), 0, k)
 					_box(Vector3(0.4, 2.0, 0.4), t + Vector3(0, 1, 0), Color(0.35, 0.22, 0.12), true)
@@ -142,7 +142,7 @@ func _build_city() -> void:
 					var l := c + Vector3(k + 7.0, 0, edge * (inner / 2.0 - 0.6))
 					_box(Vector3(0.18, 5.0, 0.18), l + Vector3(0, 2.5, 0), Color(0.25, 0.26, 0.28), true)
 					_box(Vector3(0.5, 0.2, 0.9), l + Vector3(0, 5.0, edge * 0.35), Color(1.0, 0.93, 0.7))
-			if x == 1 and z == 2:  # parking lot
+			if x == 1 and z == 2: # parking lot
 				for k in 9:
 					_box(Vector3(0.15, 0.02, 6), c + Vector3(-16 + k * 4, 0.04, 0), white)
 				continue
@@ -170,7 +170,7 @@ func _process(delta: float) -> void:
 	car.cockpit.set_interior(hud.interior)
 	var t := car.get_global_transform_interpolated()
 	var fwd := t.basis.z
-	if cam_mode == 2:  # inside
+	if cam_mode == 2: # inside
 		cam.global_position = t * Vector3(0.378, 1.05, -0.08)
 		var aim := Basis(Vector3.UP, hud.look.x) * Basis(Vector3.RIGHT, -hud.look.y)
 		cam.look_at(cam.global_position + t.basis * (aim * Vector3(0, -0.14, 1)), t.basis.y)
@@ -187,7 +187,9 @@ func _process(delta: float) -> void:
 
 # invisible real link lying over the YouTube card (not blocked like a scripted popup)
 func _place_youtube() -> void:
-	var r: Rect2 = tablet.link_rect()
+	var r := Rect2()
+	if tablet != null and tablet.has_method("get_rect"):
+		r = tablet.get_rect()
 	hud.rev_on = rear.view.visible
 	if not OS.has_feature("web"):
 		return
@@ -195,8 +197,8 @@ func _place_youtube() -> void:
 	var css := "display:none"
 	if r.has_area():
 		css = "position:fixed;z-index:10;left:%.1f%%;top:%.1f%%;width:%.1f%%;height:%.1f%%" % [r.position.x / v.x * 100, r.position.y / v.y * 100, r.size.x / v.x * 100, r.size.y / v.y * 100]
-	if css == yt_css:
-		return
+		if css == yt_css:
+			return
 	yt_css = css
 	JavaScriptBridge.eval("""
 		var a = document.getElementById('yt');
@@ -208,3 +210,4 @@ func _place_youtube() -> void:
 		}
 		a.style.cssText = '""" + css + """';
 	""", true)
+
