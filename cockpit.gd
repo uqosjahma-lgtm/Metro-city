@@ -43,6 +43,13 @@ func setup(c: VehicleBody3D, model: Node3D) -> void:
 			elif part is OmniLight3D:
 				part.light_energy = 2.4
 				part.omni_range = 2.4
+	# the shared cluster replaces the static one, in every car
+	for part in screen.get_children():
+		if part is MeshInstance3D and part.mesh.material.albedo_texture == cluster.get_texture():
+			part.visible = false
+	var dash = preload("res://dashboard.gd").new()
+	screen.add_child(dash)
+	dash.setup(car, not stock)
 	_build_skids()
 
 func _split(model: Node3D, mi: MeshInstance3D) -> void:
