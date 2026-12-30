@@ -5,7 +5,6 @@ var car: VehicleBody3D
 var main: Node3D
 var open := false
 var tab := 0  # 0 map, 1 YouTube, 2 settings
-var web  # android.webkit.WebView
 var runtime
 var web_shown := false
 
@@ -44,55 +43,24 @@ func _input(e: InputEvent) -> void:
 			tab = i
 	if _icon(3).has_point(e.position):
 		open = false
-		_ui(_destroy_web)  # stops the sound too
 	if tab == 2 and _button().has_point(e.position):
 		main._set_quality((main.quality + 1) % 3)
-	if tab == 1 and _button().has_point(e.position) and not OS.has_feature("web"):
-		OS.shell_open("https://www.youtube.com")
-
-func _ui(task: Callable) -> void:  # Android views belong to the UI thread
-	if runtime:
-		runtime.getActivity().runOnUiThread(runtime.createRunnableFromGodotCallable(task))
-
-func _create_web(r: Rect2i) -> void:
-	if web:
-		return
-	var activity = runtime.getActivity()
-	var view = JavaClassWrapper.wrap("android.webkit.WebView").WebView(activity)
-	if view == null:  # the red button (external browser) stays as fallback
-		return
-	var settings = view.getSettings()
-	settings.setJavaScriptEnabled(true)
-	settings.setDomStorageEnabled(true)
-	view.setWebViewClient(JavaClassWrapper.wrap("android.webkit.WebViewClient").WebViewClient())
-	activity.getWindow().getDecorView().addView(view, r.size.x, r.size.y)
-	view.setX(float(r.position.x))
-	view.setY(float(r.position.y))
-	view.loadUrl("https://m.youtube.com")
-	web = view
-
-func _set_web_visible(on: bool) -> void:
-	if web:
-		web.setVisibility(0 if on else 8)
-
-func _destroy_web() -> void:
-	if web:
-		web.getParent().removeView(web)
-		web.destroy()
-		web = null
-	web_shown = false
 
 func _process(_d: float) -> void:
 	var want: bool = runtime != null and _shown() and tab == 1
 	if want != web_shown:
 		web_shown = want
-		if want and web == null:
+		var view = JavaClassWrapper.wrap("com.example.metrocity.Web")  # Web.java
+		if view == null:
+			return
+		if want:
 			var k := Vector2(DisplayServer.window_get_size()) / get_viewport_rect().size
 			var w := _window()
-			var area := Rect2((w.position + Vector2(82, 10)) * k, (w.size - Vector2(92, 20)) * k)
-			_ui(_create_web.bind(Rect2i(area)))
+			var p := (w.position + Vector2(82, 10)) * k
+			var size_px := (w.size - Vector2(92, 20)) * k
+			view.show(runtime.getActivity(), int(p.x), int(p.y), int(size_px.x), int(size_px.y))
 		else:
-			_ui(_set_web_visible.bind(want))
+			view.hide(runtime.getActivity())
 	queue_redraw()
 
 func _box(r: Rect2, color: Color, radius: int) -> void:
@@ -127,9 +95,9 @@ func _draw() -> void:
 		var f := -Vector2(car.global_basis.z.x, car.global_basis.z.z).normalized()
 		draw_colored_polygon(PackedVector2Array([me + f * 11, me - f * 7 + f.orthogonal() * 7, me - f * 7 - f.orthogonal() * 7]), Color(0.2, 0.8, 1.0))
 	elif tab == 1:
-		_say("Opens in your browser", w.position + Vector2(300, 55), 20)
+		_say("Opens in your browser" if OS.has_feature("web") else "YouTube", w.position + Vector2(300, 55), 20)
 		_box(_button(), Color(0.85, 0.03, 0.03), 18)
-		_say("Open YouTube", _button().get_center(), 28)
+		_say("Open YouTube" if OS.has_feature("web") else "Loading...", _button().get_center(), 28)
 	else:
 		_say("Graphics quality", w.position + Vector2(300, 55), 20)
 		_box(_button(), Color(0.16, 0.18, 0.23), 18)
