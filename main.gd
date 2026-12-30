@@ -64,6 +64,9 @@ func _ready() -> void:
 	var traffic = preload("res://cars.gd").new()
 	add_child(traffic)
 	traffic.setup(car, 4 if OS.get_processor_count() <= 4 else 7)
+	var night = preload("res://night.gd").new()
+	add_child(night)
+	night.setup(self, traffic)
 	hud.car_name = Cars.LIST[CarScript.choice][1]
 	hud.car_pressed.connect(func():
 		CarScript.choice = (CarScript.choice + 1) % Cars.LIST.size()
