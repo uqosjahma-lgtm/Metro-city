@@ -33,13 +33,15 @@ func setup(_m = null, _c = null, _r = null) -> void:
 		car = _c
 	if _r != null:
 		runtime = _r
-
 func link_rect(rect = Rect2()) -> void:
+	if rect == null:
+		return
 	if rect is Control:
 		linked_rect = (rect as Control).get_global_rect()
 	elif rect is Rect2:
 		linked_rect = rect
 	queue_redraw()
+
 
 func toggle() -> void:
 	open = not open
