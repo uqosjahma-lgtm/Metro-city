@@ -90,11 +90,11 @@ func _process(_d: float) -> void:
 		area = Rect2(30, 120, 150, 80)
 	var k := Vector2(DisplayServer.window_get_size()) / get_viewport_rect().size
 	var px := Rect2i(Vector2i(area.position * k), Vector2i(area.size * k))
-	var moved := (px.position - web_rect.position).length() > 2 or (px.size - web_rect.size).length() > 2
+	var moved := (px.position - web_rect.position).length() > 6 or (px.size - web_rect.size).length() > 6
 	if state != 0 and (state != web_state or moved):
 		var view = JavaClassWrapper.wrap("com.example.metrocity.Web")  # Web.java
 		if view != null:
-			var base := Vector2i(tab_area.size * k)
+			var base := Vector2i(1280, 800)  # full-size page, scaled down to fit
 			view.show(runtime.getActivity(), px.position.x, px.position.y, px.size.x, px.size.y, base.x, base.y, state != 1)
 			web_made = true
 		web_rect = px

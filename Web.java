@@ -40,6 +40,10 @@ public class Web {
 			view.setX(x + (w - view.getLayoutParams().width * scale) / 2f);
 			view.setY(y + (h - view.getLayoutParams().height * scale) / 2f);
 			// on the small screen hide YouTube's top bar so the video is bigger
+			view.evaluateJavascript("(function(){if(!window.__keep){window.__keep=1;var t=0;"
+				+ "document.addEventListener('touchstart',function(){t=Date.now();},true);"
+				+ "document.addEventListener('pause',function(e){var v=e.target;"
+				+ "if(Date.now()-t>1500&&!v.ended)setTimeout(function(){v.play();},300);},true);}})()", null);
 			view.evaluateJavascript("(function(){var s=document.getElementById('pip');"
 				+ "if(!s){s=document.createElement('style');s.id='pip';document.head.appendChild(s);}"
 				+ "s.textContent='" + (small ? "ytm-mobile-topbar-renderer,#header-bar{display:none!important}" : "") + "';})()", null);
