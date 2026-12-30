@@ -1,213 +1,274 @@
-extends Node3D
+extends Control
 
-const BLOCK := 60.0
-const ROAD := 14.0
-const N := 5
+signal youtube_state_changed(is_open: bool)
 
 var car: VehicleBody3D
-var cam := Camera3D.new()
-var sun := DirectionalLight3D.new()
-var hud
-var cam_mode := 0
-var quality := 1
-var batches := {}
-var yaw := 0.0
-var rear
-var fx
-var tablet
-var yt_css := ""
+var main_node
+var linked_rect := Rect2()
 
-func _ready() -> void:
-	_build_city()
-	car = preload("res://car.gd").new()
-	car.position = Vector3(-33.5, 1.0, 0)
-	add_child(car)
-	cam.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
-	cam.near = 0.05
-	add_child(cam)
-	sun.rotation_degrees = Vector3(-35, 55, 0)
-	sun.light_color = Color(1.0, 0.94, 0.85)
-	sun.shadow_blur = 1.5
-	sun.directional_shadow_max_distance = 80.0
-	add_child(sun)
-	var env := Environment.new()
-	var sky_mat := ProceduralSkyMaterial.new()
-	sky_mat.sky_top_color = Color(0.22, 0.42, 0.75)
-	sky_mat.sky_horizon_color = Color(0.72, 0.78, 0.85)
-	sky_mat.ground_horizon_color = Color(0.55, 0.55, 0.55)
-	env.background_mode = Environment.BG_SKY
-	env.sky = Sky.new()
-	env.sky.sky_material = sky_mat
-	env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
-	env.tonemap_mode = Environment.TONE_MAPPER_ACES
-	env.fog_enabled = true
-	env.fog_light_color = Color(0.72, 0.78, 0.85)
-	env.fog_density = 0.0035
-	env.fog_sky_affect = 0.0
-	var we := WorldEnvironment.new()
-	we.environment = env
-	add_child(we)
-	hud = preload("res://hud.gd").new()
-	hud.camera_pressed.connect(func(): cam_mode = (cam_mode + 1) % 3)
-	hud.quality_pressed.connect(func(): _set_quality((quality + 1) % 3))
-	var layer := CanvasLayer.new()
-	add_child(layer)
-	layer.add_child(hud)
-	rear = preload("res://rear.gd").new()
-	layer.add_child(rear)
-	rear.setup(car)
-	hud.rev_pressed.connect(func(): rear.manual = not rear.manual)
-	tablet = preload("res://tablet.gd").new()
-	layer.add_child(tablet)
-	tablet.setup(car, self)
-	fx = preload("res://fx.gd").new()
-	layer.add_child(fx)
-	layer.move_child(fx, 0) # under the buttons
-	fx.setup(self)
-	hud.rain_pressed.connect(fx.next_level)
-	_set_quality(0 if OS.get_processor_count() <= 4 else (1 if OS.has_feature("web") else 2))
+var is_open := false
+var yt_open := false
+var is_playing := false
+var is_minimized := false
+var selected_video := 0
+var progress := 0.18
 
-func _set_quality(q: int) -> void:
-	quality = q
-	get_viewport().scaling_3d_scale = [0.6, 0.8, 1.0][q]
-	sun.shadow_enabled = q > 0
-	Engine.max_fps = 30 if q == 0 else 60
-	cam.far = [250.0, 400.0, 600.0][q]
-	hud.quality_name = ["LOW", "MED", "HIGH"][q]
+var tab_rect := Rect2()
+var card_rect := Rect2()
+var yt_card_rect := Rect2()
+var yt_play_btn_rect := Rect2()
+var yt_close_btn_rect := Rect2()
+var yt_min_btn_rect := Rect2()
+var yt_track_items: Array[Rect2] = []
 
-func _box(size: Vector3, pos: Vector3, color: Color, solid := false) -> void:
-	if not batches.has(color):
-		batches[color] = []
-	batches[color].append(Transform3D(Basis.from_scale(size), pos))
-	if solid:
-		var body := StaticBody3D.new()
-		var cs := CollisionShape3D.new()
-		var shape := BoxShape3D.new()
-		shape.size = size
-		cs.shape = shape
-		body.add_child(cs)
-		body.position = pos
-		add_child(body)
+const YT_TRACKS := [
+	{"title": "Highway Radio Mix", "duration": "03:45"},
+	{"title": "Night Drive Synth", "duration": "04:12"},
+	{"title": "Metro City Beats", "duration": "02:58"},
+]
 
-func _flush() -> void: # one draw batch per color
-	for color in batches:
-		var mat := StandardMaterial3D.new()
-		mat.albedo_color = color
-		mat.roughness = 0.15 if color.b > color.r * 1.8 else 0.9 # glass vs matte
-		mat.metallic = 0.6 if mat.roughness < 0.5 else 0.0
-		var mesh := BoxMesh.new()
-		mesh.material = mat
-		var mm := MultiMesh.new()
-		mm.transform_format = MultiMesh.TRANSFORM_3D
-		mm.mesh = mesh
-		mm.instance_count = batches[color].size()
-		for i in mm.instance_count:
-			mm.set_instance_transform(i, batches[color][i])
-		var node := MultiMeshInstance3D.new()
-		node.multimesh = mm
-		add_child(node)
+func setup(vehicle: VehicleBody3D, host = null) -> void:
+	car = vehicle
+	main_node = host
+	mouse_filter = Control.MOUSE_FILTER_STOP
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	set_process(true)
+	queue_redraw()
 
-func _build_city() -> void:
-	var total := N * BLOCK
-	var half := total / 2.0
-	var inner := BLOCK - ROAD
-	var white := Color(0.85, 0.85, 0.85)
-	var yellow := Color(0.9, 0.7, 0.15)
-	_box(Vector3(total + 40, 1, total + 40), Vector3(0, -0.5, 0), Color(0.16, 0.16, 0.18), true)
-	for i in N + 1:
-		var p := -half + i * BLOCK
-		for s in N:
-			var mid := -half + (s + 0.5) * BLOCK
-			for side in [-0.2, 0.2]: # double center line, gap at junctions
-				_box(Vector3(0.12, 0.02, inner - 8), Vector3(p + side, 0.01, mid), yellow)
-				_box(Vector3(inner - 8, 0.02, 0.12), Vector3(mid, 0.01, p + side), yellow)
-			for end in [-1.0, 1.0]: # crosswalks
-				var q: float = mid + end * (inner / 2.0 - 1.5)
-				for k in range(-5, 6, 2):
-					_box(Vector3(0.6, 0.02, 2.5), Vector3(p + k, 0.012, q), white)
-					_box(Vector3(2.5, 0.02, 0.6), Vector3(q, 0.012, p + k), white)
-	var rng := RandomNumberGenerator.new()
-	rng.seed = 7
-	var walls := [Color(0.45, 0.55, 0.65), Color(0.75, 0.68, 0.58), Color(0.62, 0.38, 0.3), Color(0.8, 0.8, 0.78)]
-	var glass := Color(0.12, 0.18, 0.26)
-	for x in N:
-		for z in N:
-			var c := Vector3(-half + (x + 0.5) * BLOCK, 0, -half + (z + 0.5) * BLOCK)
-			_box(Vector3(inner, 0.04, inner), c + Vector3(0, 0.01, 0), Color(0.56, 0.55, 0.52))
-			for k in [-15.0, 0.0, 15.0]: # trees and lamps along the sidewalk
-				for edge in [-1.0, 1.0]:
-					var t := c + Vector3(edge * (inner / 2.0 - 1.2), 0, k)
-					_box(Vector3(0.4, 2.0, 0.4), t + Vector3(0, 1, 0), Color(0.35, 0.22, 0.12), true)
-					_box(Vector3(2.0, 1.8, 2.0), t + Vector3(0, 2.8, 0), Color(0.18, 0.42, 0.2))
-					var l := c + Vector3(k + 7.0, 0, edge * (inner / 2.0 - 0.6))
-					_box(Vector3(0.18, 5.0, 0.18), l + Vector3(0, 2.5, 0), Color(0.25, 0.26, 0.28), true)
-					_box(Vector3(0.5, 0.2, 0.9), l + Vector3(0, 5.0, edge * 0.35), Color(1.0, 0.93, 0.7))
-			if x == 1 and z == 2: # parking lot
-				for k in 9:
-					_box(Vector3(0.15, 0.02, 6), c + Vector3(-16 + k * 4, 0.04, 0), white)
-				continue
-			var downtown: bool = absi(x - 2) <= 1 and absi(z - 2) <= 1
-			for ox in [-10.0, 10.0]:
-				for oz in [-10.0, 10.0]:
-					var h := rng.randf_range(18, 42) if downtown else rng.randf_range(6.5, 11)
-					var w := 15.0 if downtown else 12.0
-					var pos := c + Vector3(ox, 0, oz)
-					_box(Vector3(w, h, w), pos + Vector3(0, h / 2.0, 0), walls[rng.randi() % walls.size()], true)
-					_box(Vector3(w + 0.5, 0.5, w + 0.5), pos + Vector3(0, h, 0), Color(0.3, 0.3, 0.32))
-					for f in int((h - 1.0) / 3.2):
-						_box(Vector3(w + 0.1, 1.5, w + 0.1), pos + Vector3(0, 2.0 + f * 3.2, 0), glass)
-	for side in [-1.0, 1.0]:
-		_box(Vector3(total + 40, 2, 1), Vector3(0, 1, side * (half + 19)), Color.GRAY, true)
-		_box(Vector3(1, 2, total + 40), Vector3(side * (half + 19), 1, 0), Color.GRAY, true)
-	_flush()
+func link_rect(rect = Rect2()) -> Rect2:
+	if rect == null:
+		return get_tablet_rect()
+	if rect is Control:
+		linked_rect = (rect as Control).get_global_rect()
+	elif rect is Rect2:
+		linked_rect = rect
+	queue_redraw()
+	return get_tablet_rect()
 
-func _physics_process(delta: float) -> void:
-	car.drive(hud.steer(), hud.held("gas"), hud.held("brake"), hud.held("hand"), delta)
-	hud.speed = car.linear_velocity.length() * 3.6
+func get_tablet_rect() -> Rect2:
+	if linked_rect.has_area():
+		return linked_rect
+	if yt_open and yt_card_rect.has_area():
+		return yt_card_rect
+	if is_open and card_rect.has_area():
+		return card_rect
+	return Rect2()
 
 func _process(delta: float) -> void:
-	hud.interior = cam_mode == 2
-	car.cockpit.set_interior(hud.interior)
-	var t := car.get_global_transform_interpolated()
-	var fwd := t.basis.z
-	if cam_mode == 2: # inside
-		cam.global_position = t * Vector3(0.378, 1.05, -0.08)
-		var aim := Basis(Vector3.UP, hud.look.x) * Basis(Vector3.RIGHT, -hud.look.y)
-		cam.look_at(cam.global_position + t.basis * (aim * Vector3(0, -0.14, 1)), t.basis.y)
-		cam.fov = 75.0
-		_place_youtube()
-		return
-	_place_youtube()
-	var kmh: float = hud.speed
-	yaw = lerp_angle(yaw, atan2(fwd.x, fwd.z), 1.0 - exp(-5.0 * delta))
-	var back := Vector3(sin(yaw), 0, cos(yaw)) * (-1.0 if cam_mode == 0 else 1.0)
-	cam.global_position = t.origin + back * 7.2 + Vector3.UP * 2.7
-	cam.look_at(t.origin + Vector3.UP * 0.9)
-	cam.fov = lerpf(cam.fov, 68.0 + minf(kmh, 150.0) * 0.08, 1.0 - exp(-3.0 * delta))
+	if yt_open and is_playing:
+		progress += delta * 0.015
+		if progress >= 1.0:
+			progress = 0.0
+			selected_video = (selected_video + 1) % YT_TRACKS.size()
+		queue_redraw()
 
-# invisible real link lying over the YouTube card (not blocked like a scripted popup)
-func _place_youtube() -> void:
-	var r := Rect2()
-	if tablet != null and tablet.has_method("get_rect"):
-		r = tablet.get_rect()
-	hud.rev_on = rear.view.visible
-	if not OS.has_feature("web"):
+func _set_youtube_open(open: bool) -> void:
+	yt_open = open
+	if yt_open:
+		is_open = true
+		is_minimized = false
+		is_playing = true
+	else:
+		is_playing = false
+		is_minimized = false
+
+	youtube_state_changed.emit(yt_open)
+	if main_node != null and main_node.has_method("on_youtube_toggled"):
+		main_node.call("on_youtube_toggled", yt_open)
+	queue_redraw()
+
+func _extract_tap_pos(event: InputEvent) -> Vector2:
+	if event is InputEventScreenTouch:
+		var st := event as InputEventScreenTouch
+		if st.pressed:
+			return st.position
+		return Vector2(-1.0, -1.0)
+	if event is InputEventMouseButton:
+		var mb := event as InputEventMouseButton
+		if mb.pressed and mb.button_index == MOUSE_BUTTON_LEFT:
+			return mb.position
+	return Vector2(-1.0, -1.0)
+
+func _gui_input(event: InputEvent) -> void:
+	var pos := _extract_tap_pos(event)
+	if pos.x < 0.0:
 		return
-	var v := get_viewport().get_visible_rect().size
-	var css := "display:none"
-	if r.has_area():
-		css = "position:fixed;z-index:10;left:%.1f%%;top:%.1f%%;width:%.1f%%;height:%.1f%%" % [r.position.x / v.x * 100, r.position.y / v.y * 100, r.size.x / v.x * 100, r.size.y / v.y * 100]
-		if css == yt_css:
+
+	# 1) مشغل يوتيوب الداخلي مفتوح
+	if yt_open:
+		if yt_close_btn_rect.has_point(pos):
+			_set_youtube_open(false)
+			accept_event()
 			return
-	yt_css = css
-	JavaScriptBridge.eval("""
-		var a = document.getElementById('yt');
-		if (!a) {
-			a = document.createElement('a');
-			a.id = 'yt'; a.href = 'https://www.youtube.com'; a.target = '_blank'; a.rel = 'noopener noreferrer';
-			a.setAttribute('aria-label', 'YouTube');
-			document.body.appendChild(a);
-		}
-		a.style.cssText = '""" + css + """';
-	""", true)
 
+		if yt_min_btn_rect.has_point(pos):
+			is_minimized = not is_minimized
+			queue_redraw()
+			accept_event()
+			return
+
+		if not is_minimized:
+			if yt_play_btn_rect.has_point(pos):
+				is_playing = not is_playing
+				queue_redraw()
+				accept_event()
+				return
+
+			for i in range(yt_track_items.size()):
+				if yt_track_items[i].has_point(pos):
+					selected_video = i
+					progress = 0.0
+					is_playing = true
+					queue_redraw()
+					accept_event()
+					return
+
+		if yt_card_rect.has_point(pos):
+			accept_event()
+			return
+
+		_set_youtube_open(false)
+		accept_event()
+		return
+
+	# 2) التابلت مفتوح
+	if is_open:
+		var hit_yt := card_rect.has_point(pos) or (linked_rect.has_area() and linked_rect.has_point(pos))
+		if hit_yt:
+			_set_youtube_open(true)
+			accept_event()
+			return
+
+		if tab_rect.has_point(pos):
+			is_open = false
+			queue_redraw()
+			accept_event()
+			return
+
+		is_open = false
+		queue_redraw()
+		accept_event()
+		return
+
+	# 3) التابلت مغلق: لمس أيقونة الطبلون المربوطة أو زر التابلت
+	if linked_rect.has_area() and linked_rect.has_point(pos):
+		_set_youtube_open(true)
+		accept_event()
+		return
+
+	if tab_rect.has_point(pos):
+		is_open = true
+		queue_redraw()
+		accept_event()
+
+func _draw() -> void:
+	var vp: Vector2 = size
+	if vp.x <= 0.0 or vp.y <= 0.0:
+		return
+
+	yt_track_items.clear()
+	var font := ThemeDB.fallback_font
+
+	# زر التابلت في الأعلى يمين (واضح فوق HUD)
+	var tab_w := 124.0
+	var tab_h := 42.0
+	tab_rect = Rect2(vp.x - tab_w - 16.0, 62.0, tab_w, tab_h)
+	draw_rect(tab_rect, Color(0.10, 0.12, 0.16, 0.94), true)
+	draw_rect(tab_rect, Color(0.92, 0.22, 0.24, 0.95), false, 2.0)
+	draw_string(font, Vector2(tab_rect.position.x + 14.0, tab_rect.position.y + 27.0), "YT TABLET", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+
+	if not is_open and not yt_open:
+		card_rect = Rect2()
+		yt_card_rect = Rect2()
+		return
+
+	# تعتيم خفيف فوق اللعبة بدون الخروج منها
+	draw_rect(Rect2(Vector2.ZERO, vp), Color(0.0, 0.0, 0.0, 0.45), true)
+
+	# بطاقة اختيار التابلت
+	var card_w := minf(380.0, vp.x - 40.0)
+	var card_h := minf(210.0, vp.y - 110.0)
+	var card_x := (vp.x - card_w) * 0.5
+	var card_y := (vp.y - card_h) * 0.5
+	card_rect = Rect2(card_x, card_y, card_w, card_h)
+
+	if not yt_open:
+		draw_rect(card_rect, Color(0.14, 0.15, 0.19, 0.98), true)
+		draw_rect(card_rect, Color(0.90, 0.20, 0.22, 0.95), false, 2.5)
+
+		var badge_rect := Rect2(card_x + 18.0, card_y + 18.0, 84.0, 46.0)
+		draw_rect(badge_rect, Color(0.88, 0.12, 0.14, 1.0), true)
+		draw_string(font, Vector2(badge_rect.position.x + 14.0, badge_rect.position.y + 29.0), "YT IN-APP", HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+		draw_string(font, Vector2(card_x + 18.0, card_y + 102.0), "Tap to open YouTube Player", HORIZONTAL_ALIGNMENT_LEFT, -1, 18, Color.WHITE)
+		return
+
+	# مشغل يوتيوب الداخلي المصغر
+	if is_minimized:
+		var mini_w := minf(300.0, vp.x - 32.0)
+		var mini_h := 56.0
+		yt_card_rect = Rect2(16.0, vp.y - mini_h - 16.0, mini_w, mini_h)
+		draw_rect(yt_card_rect, Color(0.11, 0.12, 0.16, 0.97), true)
+		draw_rect(yt_card_rect, Color(0.90, 0.20, 0.22, 0.95), false, 2.0)
+		draw_string(font, Vector2(yt_card_rect.position.x + 12.0, yt_card_rect.position.y + 34.0), YT_TRACKS[selected_video]["title"], HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
+
+		yt_min_btn_rect = Rect2(yt_card_rect.end.x - 76.0, yt_card_rect.position.y + 10.0, 32.0, 36.0)
+		yt_close_btn_rect = Rect2(yt_card_rect.end.x - 40.0, yt_card_rect.position.y + 10.0, 32.0, 36.0)
+		draw_rect(yt_min_btn_rect, Color(0.25, 0.28, 0.36, 1.0), true)
+		draw_string(font, Vector2(yt_min_btn_rect.position.x + 10.0, yt_min_btn_rect.position.y + 24.0), "+", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		draw_rect(yt_close_btn_rect, Color(0.85, 0.16, 0.18, 1.0), true)
+		draw_string(font, Vector2(yt_close_btn_rect.position.x + 10.0, yt_close_btn_rect.position.y + 24.0), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+		return
+
+	# مشغل يوتيوب الداخلي الكامل
+	var yt_w := minf(560.0, vp.x - 32.0)
+	var yt_h := minf(330.0, vp.y - 80.0)
+	var yt_x := (vp.x - yt_w) * 0.5
+	var yt_y := (vp.y - yt_h) * 0.5
+	yt_card_rect = Rect2(yt_x, yt_y, yt_w, yt_h)
+
+	draw_rect(yt_card_rect, Color(0.09, 0.10, 0.13, 0.99), true)
+	draw_rect(yt_card_rect, Color(0.90, 0.20, 0.22, 0.95), false, 2.5)
+
+	var top_bar := Rect2(yt_x, yt_y, yt_w, 44.0)
+	draw_rect(top_bar, Color(0.16, 0.17, 0.22, 1.0), true)
+	draw_rect(Rect2(yt_x + 14.0, yt_y + 10.0, 48.0, 24.0), Color(0.88, 0.12, 0.14, 1.0), true)
+	draw_string(font, Vector2(yt_x + 72.0, yt_y + 28.0), "YouTube In-App", HORIZONTAL_ALIGNMENT_LEFT, -1, 15, Color.WHITE)
+
+	yt_min_btn_rect = Rect2(yt_x + yt_w - 86.0, yt_y + 7.0, 34.0, 30.0)
+	yt_close_btn_rect = Rect2(yt_x + yt_w - 46.0, yt_y + 7.0, 34.0, 30.0)
+	draw_rect(yt_min_btn_rect, Color(0.28, 0.31, 0.39, 1.0), true)
+	draw_string(font, Vector2(yt_min_btn_rect.position.x + 11.0, yt_min_btn_rect.position.y + 21.0), "-", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+	draw_rect(yt_close_btn_rect, Color(0.85, 0.16, 0.18, 1.0), true)
+	draw_string(font, Vector2(yt_close_btn_rect.position.x + 11.0, yt_close_btn_rect.position.y + 21.0), "X", HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+
+	var screen_rect := Rect2(yt_x + 16.0, yt_y + 58.0, yt_w - 32.0, 136.0)
+	draw_rect(screen_rect, Color(0.04, 0.04, 0.06, 1.0), true)
+	draw_string(font, Vector2(screen_rect.position.x + 14.0, screen_rect.position.y + 28.0), YT_TRACKS[selected_video]["title"], HORIZONTAL_ALIGNMENT_LEFT, -1, 16, Color.WHITE)
+
+	yt_play_btn_rect = Rect2(screen_rect.get_center().x - 34.0, screen_rect.get_center().y - 22.0, 68.0, 44.0)
+	draw_rect(yt_play_btn_rect, Color(0.88, 0.12, 0.14, 0.95), true)
+	if is_playing:
+		draw_rect(Rect2(yt_play_btn_rect.position.x + 19.0, yt_play_btn_rect.position.y + 11.0, 8.0, 22.0), Color.WHITE, true)
+		draw_rect(Rect2(yt_play_btn_rect.position.x + 41.0, yt_play_btn_rect.position.y + 11.0, 8.0, 22.0), Color.WHITE, true)
+	else:
+		var p_pts := PackedVector2Array([
+			Vector2(yt_play_btn_rect.position.x + 25.0, yt_play_btn_rect.position.y + 11.0),
+			Vector2(yt_play_btn_rect.position.x + 25.0, yt_play_btn_rect.position.y + 33.0),
+			Vector2(yt_play_btn_rect.position.x + 49.0, yt_play_btn_rect.position.y + 22.0),
+		])
+		draw_colored_polygon(p_pts, Color.WHITE)
+
+	var bar_bg := Rect2(screen_rect.position.x, screen_rect.end.y - 8.0, screen_rect.size.x, 8.0)
+	draw_rect(bar_bg, Color(0.25, 0.25, 0.28, 1.0), true)
+	draw_rect(Rect2(bar_bg.position.x, bar_bg.position.y, bar_bg.size.x * clampf(progress, 0.0, 1.0), 8.0), Color(0.95, 0.18, 0.20, 1.0), true)
+
+	var list_y := screen_rect.end.y + 14.0
+	var item_h := 32.0
+	for i in range(YT_TRACKS.size()):
+		var item_rect := Rect2(yt_x + 16.0, list_y + i * (item_h + 6.0), yt_w - 32.0, item_h)
+		yt_track_items.append(item_rect)
+		var is_sel := (i == selected_video)
+		draw_rect(item_rect, Color(0.24, 0.12, 0.14, 0.95) if is_sel else Color(0.15, 0.16, 0.21, 0.95), true)
+		draw_rect(item_rect, Color(0.90, 0.20, 0.22, 0.90) if is_sel else Color(0.28, 0.30, 0.36, 0.65), false, 1.5)
+		var label := "%s  [%s]" % [YT_TRACKS[i]["title"], YT_TRACKS[i]["duration"]]
+		draw_string(font, Vector2(item_rect.position.x + 12.0, item_rect.position.y + 21.0), label, HORIZONTAL_ALIGNMENT_LEFT, -1, 14, Color.WHITE)
