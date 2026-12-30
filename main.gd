@@ -404,7 +404,7 @@ func _unhandled_input(event: InputEvent) -> void:
 			_on_quality_pressed()
 		elif key == KEY_T:
 			if tablet != null:
-				tablet.call("on_youtube_toggled", not tablet.yt_open)
+				tablet.call("toggle")
 		elif key == KEY_Y:
 			_on_rain_pressed()
 
@@ -487,10 +487,8 @@ func get_screen_rect() -> Rect2:
 
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_GO_BACK_REQUEST:
-		if tablet != null and (tablet.yt_open or tablet.is_open):
-			tablet.call("_set_youtube_open", false)
-			tablet.is_open = false
-			tablet.call("_sync_mouse_filter")
+		if tablet != null and tablet.is_open:
+			tablet.call("close_all")
 		else:
 			get_tree().quit()
 	elif what == NOTIFICATION_APPLICATION_FOCUS_OUT:
