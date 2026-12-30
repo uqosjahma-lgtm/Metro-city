@@ -1,127 +1,82 @@
-# res://scripts/WorldManager.gd
-# Godot 4.x - CarFleetSim
+# CarCluster.gd
 extends Node3D
 
-enum TimeOfDay { DAY, SUNSET, NIGHT }
+## مسارات نسبية داخل السيارة (تُحدد في Inspector)
+@export var steering_wheel: Node3D
+@export var speed_needle: Node3D
+@export var screen_mesh: MeshInstance3D
+@export var screen_viewport: SubViewport
+## HUD احتياطي يظهر إذا كانت العقرب أو الشاشة غير موجودة
+@export var backup_hud: Control
+@export var backup_speed_label: Label
 
-@export var sun: DirectionalLight3D
-@export var world_env: WorldEnvironment
-@export var road_mesh: MeshInstance3D  # اختياري
-@export var time_of_day: TimeOfDay = TimeOfDay.DAY
-@export var transition_time: float = 2.0
+## Resource خاص بكل سيارة يجب أن يحتوي على الخاصيتين: speed_kmh و steer_angle_deg
+@export var cluster_data: Resource
 
-# الحد الأدنى للإضاءة المحيطة يمنع الظلام الكامل
-const PRESETS := {
-	TimeOfDay.DAY: {
-		"sun_color": Color(1.0, 0.97, 0.9),
-		"sun_energy": 1.0,
-		"sun_rot": Vector3(-50, 30, 0),
-		"ambient": 0.6,
-	},
-	TimeOfDay.SUNSET: {
-		"sun_color": Color(1.0, 0.6, 0.35),
-		"sun_energy": 0.6,
-		"sun_rot": Vector3(-12, -100, 0),
-		"ambient": 0.4,
-	},
-	TimeOfDay.NIGHT: {
-		"sun_color": Color(0.5, 0.6, 1.0),
-		"sun_energy": 0.08,
-		"sun_rot": Vector3(-35, 30, 0),
-		"ambient": 0.18,
-	},
-}
-
-var _tween: Tween
+@export var max_steer_deg: float = 450.0
+@export var max_speed_kmh: float = 240.0
+@export var needle_min_deg: float = -135.0
+@export var needle_max_deg: float = 135.0
 
 
 func _ready() -> void:
-	_tune_road()
-	set_time_of_day(time_of_day, true)
+	# نسخة معزولة من البيانات لكل سيارة حتى لا تتشارك القيم
+	if cluster_data != null:
+		cluster_data = cluster_data.duplicate()
+
+	_setup_screen_material()
+	_update_backup_visibility()
 
 
-func set_time_of_day(t: TimeOfDay, instant: bool = false) -> void:
-	time_of_day = t
-	var p: Dictionary = PRESETS[t]
-	if sun == null:
-		return
-	if instant or transition_time <= 0.0:
-		sun.light_color = p["sun_color"]
-		sun.light_energy = p["sun_energy"]
-		sun.rotation_degrees = p["sun_rot"]
-		if world_env and world_env.environment:
-			world_env.environment.ambient_light_energy = p["ambient"]
+func _process(_delta: float) -> void:
+	if cluster_data == null:
 		return
 
-	if _tween and _tween.is_valid():
-		_tween.kill()
-	_tween = create_tween().set_parallel(true)
-	_tween.tween_property(sun, "light_color", p["sun_color"], transition_time)
-	_tween.tween_property(sun, "light_energy", p["sun_energy"], transition_time)
-	_tween.tween_property(sun, "rotation_degrees", p["sun_rot"], transition_time)
-	if world_env and world_env.environment:
-		_tween.tween_property(world_env.environment, "ambient_light_energy", p["ambient"], transition_time)
+	var speed: float = float(cluster_data.get("speed_kmh") if cluster_data.get("speed_kmh") != null else 0.0)
+	var steer: float = float(cluster_data.get("steer_angle_deg") if cluster_data.get("steer_angle_deg") != null else 0.0)
+
+	_update_steering(steer)
+	_update_speedometer(speed)
 
 
-# تقليل اللمعان على الأسفلت باستخدام نسخة خاصة من المادة
-func _tune_road() -> void:
-	if road_mesh == null:
+## ---------- عجلة القيادة ----------
+
+func _update_steering(steer_deg: float) -> void:
+	if not is_instance_valid(steering_wheel):
 		return
-	var base := road_mesh.get_active_material(0)
-	if base is BaseMaterial3D:
-		var m: BaseMaterial3D = base.duplicate()
-		m.roughness = max(m.roughness, 0.7)
-		road_mesh.set_surface_override_material(0, m)
+	var clamped := clampf(steer_deg, -max_steer_deg, max_steer_deg)
+	steering_wheel.rotation.z = deg_to_rad(-clamped)
 
 
-# يُستدعى للسيارة الأساسية فقط (وليس لسيارات NPC)
-func setup_car_lights(car: Node3D) -> Dictionary:
-	var lights := {
-		"headlight_l": _make_spot(car, "Light_Headlight_L", Vector3(-0.7, 0.6, -2.2), Color.WHITE, 2.0, 25.0, 30.0, false),
-		"headlight_r": _make_spot(car, "Light_Headlight_R", Vector3(0.7, 0.6, -2.2), Color.WHITE, 2.0, 25.0, 30.0, false),
-		"tail_l": _make_spot(car, "Light_Tail_L", Vector3(-0.7, 0.6, 2.2), Color(1, 0.05, 0.05), 0.3, 6.0, 40.0, true),
-		"tail_r": _make_spot(car, "Light_Tail_R", Vector3(0.7, 0.6, 2.2), Color(1, 0.05, 0.05), 0.3, 6.0, 40.0, true),
-		"brake_l": _make_spot(car, "Light_Brake_L", Vector3(-0.7, 0.6, 2.2), Color(1, 0.05, 0.05), 0.0, 6.0, 40.0, true),
-		"brake_r": _make_spot(car, "Light_Brake_R", Vector3(0.7, 0.6, 2.2), Color(1, 0.05, 0.05), 0.0, 6.0, 40.0, true),
-		"reverse_l": _make_spot(car, "Light_Reverse_L", Vector3(-0.5, 0.5, 2.2), Color.WHITE, 0.0, 8.0, 40.0, true),
-		"reverse_r": _make_spot(car, "Light_Reverse_R", Vector3(0.5, 0.5, 2.2), Color.WHITE, 0.0, 8.0, 40.0, true),
-	}
-	car.set_meta("lights", lights)
-	return lights
+## ---------- عداد السرعة ----------
+
+func _update_speedometer(speed_kmh: float) -> void:
+	var ratio := clampf(speed_kmh / max_speed_kmh, 0.0, 1.0)
+
+	if is_instance_valid(speed_needle):
+		var angle := lerpf(needle_min_deg, needle_max_deg, ratio)
+		speed_needle.rotation.z = deg_to_rad(-angle)
+
+	if is_instance_valid(backup_speed_label):
+		backup_speed_label.text = "%d km/h" % int(round(speed_kmh))
 
 
-func set_brake(car: Node3D, on: bool) -> void:
-	_set_group_energy(car, ["brake_l", "brake_r"], 1.2 if on else 0.0)
-
-
-func set_reverse(car: Node3D, on: bool) -> void:
-	_set_group_energy(car, ["reverse_l", "reverse_r"], 1.0 if on else 0.0)
-
-
-func set_headlights(car: Node3D, on: bool) -> void:
-	_set_group_energy(car, ["headlight_l", "headlight_r"], 2.0 if on else 0.0)
-
-
-func _set_group_energy(car: Node3D, keys: Array, energy: float) -> void:
-	if not car.has_meta("lights"):
+func _setup_screen_material() -> void:
+	# ربط الشاشة بالـ SubViewport المعزول لهذه السيارة فقط
+	if not is_instance_valid(screen_mesh) or not is_instance_valid(screen_viewport):
 		return
-	var lights: Dictionary = car.get_meta("lights")
-	for k in keys:
-		if lights.has(k):
-			lights[k].light_energy = energy
+	var mat := StandardMaterial3D.new()
+	mat.albedo_texture = screen_viewport.get_texture()
+	mat.emission_enabled = true
+	mat.emission_texture = screen_viewport.get_texture()
+	screen_mesh.set_surface_override_material(0, mat)
 
 
-func _make_spot(parent: Node3D, n: String, pos: Vector3, color: Color,
-		energy: float, spot_range: float, angle: float, backward: bool) -> SpotLight3D:
-	var s := SpotLight3D.new()
-	s.name = n
-	s.position = pos
-	s.light_color = color
-	s.light_energy = energy
-	s.spot_range = spot_range
-	s.spot_angle = angle
-	s.shadow_enabled = false  # أداء أفضل
-	if backward:
-		s.rotation_degrees = Vector3(0, 180, 0)
-	parent.add_child(s)
-	return s
+## ---------- HUD احتياطي ----------
+
+func _update_backup_visibility() -> void:
+	if not is_instance_valid(backup_hud):
+		return
+	var needle_missing := not is_instance_valid(speed_needle)
+	var screen_missing := not is_instance_valid(screen_mesh) or not is_instance_valid(screen_viewport)
+	backup_hud.visible = needle_missing or screen_missing
