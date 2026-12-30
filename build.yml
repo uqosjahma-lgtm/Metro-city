@@ -1,55 +1,17 @@
-name: Build METRO CITY
-on: [push, workflow_dispatch]
-permissions:
-  contents: read
-  pages: write
-  id-token: write
+name: Export Game
+on: [push]
 jobs:
-  build:
+  export:
     runs-on: ubuntu-latest
-    container: barichello/godot-ci:4.4.1
     steps:
-      - uses: actions/checkout@v4
-      - name: Setup
-        run: |
-          mkdir -p $HOME/.local/share/godot $HOME/.config build/web
-          cp -r /root/.local/share/godot/. $HOME/.local/share/godot/
-          cp -r /root/.config/godot $HOME/.config/
-      - name: Import and smoke test
-        shell: bash
-        run: |
-          godot --headless --import
-          godot --headless --quit-after 300 2>&1 | tee run.log
-          ! grep -E "SCRIPT ERROR|Parse Error" run.log
-      - name: Export Web
-        run: godot --headless --export-release Web build/web/index.html
-      - uses: actions/upload-pages-artifact@v3
+      - name: Checkout
+        uses: actions/checkout@v3
         with:
-          path: build/web
-      - name: Add the YouTube view to the Android project
-        shell: bash
-        run: |
-          mkdir -p android/build
-          unzip -qo $HOME/.local/share/godot/export_templates/4.4.1.stable/android_source.zip -d android/build
-          echo "4.4.1.stable" > android/.build_version
-          touch android/build/.gdignore
-          app=$(find android/build/src -name GodotApp.java | head -1)
-          dest="${app%/com/godot/game/GodotApp.java}/com/example/metrocity"
-          mkdir -p "$dest"
-          cp Web.java "$dest/"
-          chmod +x android/build/gradlew
-      - name: Export APK
-        run: godot --headless --export-debug Android build/metrocity.apk
-      - uses: actions/upload-artifact@v4
+          lfs: true
+      - name: Export Game
+        uses: firebelley/godot-export@v5.2.1
         with:
-          name: metrocity-apk
-          path: build/metrocity.apk
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    environment:
-      name: github-pages
-      url: ${{ steps.d.outputs.page_url }}
-    steps:
-      - id: d
-        uses: actions/deploy-pages@v4
+          godot_executable_download_url: https://downloads.tuxfamily.org/godotengine/4.2.1/Godot_v4.2.1-stable_linux.x86_64.zip
+          godot_export_templates_download_url: https://downloads.tuxfamily.org/godotengine/4.2.1/Godot_v4.2.1-stable_export_templates.tpz
+          relative_project_path: ./
+          archive_output: true

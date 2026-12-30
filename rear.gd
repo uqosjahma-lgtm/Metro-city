@@ -28,7 +28,7 @@ func setup(c: VehicleBody3D) -> void:
 	lines.draw.connect(_draw_lines)
 	add_child(lines)
 
-func get_rect() -> Rect2:
+func get_rear_rect() -> Rect2:
 	return Rect2(view.position, view.size)
 
 func _process(_d: float) -> void:

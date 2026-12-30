@@ -379,7 +379,8 @@ func _process(delta: float) -> void:
 	if _link_timer <= 0.0:
 		_link_timer = 0.05
 		# link the tablet to the centre console screen (3D -> screen space)
-		tablet.link_rect(get_screen_rect())
+		if tablet != null:
+			tablet.link_rect(get_screen_rect())
 
 func _physics_process(delta: float) -> void:
 	if car == null or hud == null:

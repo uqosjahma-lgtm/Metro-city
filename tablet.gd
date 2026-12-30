@@ -1,6 +1,7 @@
 extends Control
 # In-car YouTube tablet.
-# Shared API with main.gd: setup / link_rect / get_tablet_rect / get_rect / on_youtube_toggled
+# Shared API with main.gd: setup / link_rect / get_tablet_rect / on_youtube_toggled
+# (get_rect is NOT defined here: Control already owns get_rect(), overriding it fails the build)
 # Touch is handled in _input() and never blocks the HUD unless the tablet is really open.
 
 signal youtube_state_changed(is_open: bool)
@@ -72,9 +73,6 @@ func get_tablet_rect() -> Rect2:
 	if is_open and card_rect.has_area():
 		return card_rect
 	return Rect2()
-
-func get_rect() -> Rect2:
-	return get_tablet_rect()
 
 func on_youtube_toggled(is_open_state: bool) -> void:
 	if is_open_state == yt_open:
