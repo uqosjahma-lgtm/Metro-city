@@ -16,16 +16,15 @@ func setup(vehicle: VehicleBody3D, host = null) -> void:
 
 func link_rect(rect = Rect2()) -> Rect2:
 	if rect == null:
-		return get_rect()
+		return get_tablet_rect()
 	if rect is Control:
 		linked_rect = (rect as Control).get_global_rect()
 	elif rect is Rect2:
 		linked_rect = rect
 	queue_redraw()
-	return get_rect()
+	return get_tablet_rect()
 
 func get_tablet_rect() -> Rect2:
-
 	if linked_rect.has_area():
 		return linked_rect
 	if is_open and card_rect.has_area():
@@ -34,7 +33,8 @@ func get_tablet_rect() -> Rect2:
 
 func _gui_input(event: InputEvent) -> void:
 	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
-		var pos := event.position
+		var mb := event as InputEventMouseButton
+		var pos: Vector2 = mb.position
 		if is_open:
 			if card_rect.has_point(pos):
 				if OS.has_feature("web"):
@@ -51,7 +51,7 @@ func _gui_input(event: InputEvent) -> void:
 			accept_event()
 
 func _draw() -> void:
-	var vp := size
+	var vp: Vector2 = size
 	if vp.x <= 0.0 or vp.y <= 0.0:
 		return
 
@@ -92,3 +92,4 @@ func _draw() -> void:
 	draw_colored_polygon(play_pts, Color.WHITE)
 
 	linked_rect = card_rect
+
