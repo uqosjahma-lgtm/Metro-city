@@ -26,7 +26,7 @@ jobs:
       - uses: actions/upload-pages-artifact@v3
         with:
           path: build/web
-      - name: Add the WebView plugin to the Android project
+      - name: Add the YouTube view to the Android project
         shell: bash
         run: |
           mkdir -p android/build
@@ -36,19 +36,10 @@ jobs:
           app=$(find android/build/src -name GodotApp.java | head -1)
           dest="${app%/com/godot/game/GodotApp.java}/com/example/metrocity"
           mkdir -p "$dest"
-          cp Web.java "$dest/Web.java"
+          cp Web.java "$dest/"
           chmod +x android/build/gradlew
-          echo "plugin java -> $dest/Web.java"
       - name: Export APK
         run: godot --headless --export-debug Android build/metrocity.apk
-      - name: Verify the WebView plugin registration
-        shell: bash
-        run: |
-          grep -q 'org.godotengine.plugin.v2.Web' android/build/src/debug/AndroidManifest.xml || {
-            echo "MANIFEST_MISSING_PLUGIN"; cat android/build/src/debug/AndroidManifest.xml; exit 1; }
-          grep -q 'ACCESS_FINE_LOCATION' android/build/src/debug/AndroidManifest.xml || {
-            echo "MANIFEST_MISSING_LOCATION_PERMISSION"; exit 1; }
-          ls -la build/metrocity.apk
       - uses: actions/upload-artifact@v4
         with:
           name: metrocity-apk

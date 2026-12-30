@@ -64,7 +64,7 @@ func drive(turn: float, gas: bool, brk: bool, hand: bool, delta: float) -> void:
 	handbraking = hand
 	var v := linear_velocity.dot(global_basis.z)
 	var limit := lerpf(0.55, 0.12, clampf(absf(v) / 35.0, 0.0, 1.0))
-	var rate := 1.4 if turn != 0.0 else 2.8  # wheel returns to center faster
+	var rate := 2.6 if turn == 0.0 or turn * steering < 0.0 else 1.2  # quick return and reversal
 	steering = move_toward(steering, turn * limit, rate * delta)
 	throttle = move_toward(throttle, 1.0 if gas else 0.0, (2.0 if gas else 6.0) * delta)
 	var force := POWER * throttle * clampf(1.0 - v / 55.0, 0.0, 1.0)

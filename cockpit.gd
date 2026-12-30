@@ -266,15 +266,14 @@ func _paint_menu(c: Control) -> void:
 	c.draw_colored_polygon(PackedVector2Array([o, o + Vector2(30, 17), o + Vector2(0, 34)]), Color.WHITE)
 	_text(c, "YouTube", YT.position + Vector2(76, 160), 26, ink)
 
-# unified with main.gd / tablet.gd: get_rect() == screen-space tablet rect
-func get_rect() -> Rect2:
-	return youtube_rect()
-
-func get_tablet_rect() -> Rect2:
-	return youtube_rect()
-
 # screen-space rectangle of the YouTube card, empty when it is not showing
 func youtube_rect() -> Rect2:
+	return _project(YT)
+
+func center_rect() -> Rect2:  # the whole in-car screen, in view coordinates
+	return _project(Rect2(0, 0, 480, 300))
+
+func _project(area: Rect2) -> Rect2:
 	var cam := get_viewport().get_camera_3d()
 	if not screen.visible or center.albedo_texture != menu.get_texture() or cam == null:
 		return Rect2()
@@ -283,7 +282,7 @@ func youtube_rect() -> Rect2:
 		return Rect2()
 	var r := Rect2()
 	for i in 2:
-		var px: Vector2 = YT.position + YT.size * i
+		var px: Vector2 = area.position + area.size * i
 		var local := MID + Vector3((0.5 - px.x / 480.0) * 0.305, (0.5 - px.y / 300.0) * 0.185, 0)
 		var p := cam.unproject_position(t * local)
 		r = Rect2(p, Vector2.ZERO) if i == 0 else r.expand(p)
@@ -327,20 +326,9 @@ func set_interior(on: bool) -> void:
 	cluster.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 
 func show_rear(tex: Texture2D) -> void:  # null restores the menu
-	if tex == null:
-		if center.albedo_texture != menu.get_texture():
-			center.albedo_texture = menu.get_texture()
-			center.uv1_scale = Vector3.ONE
-			center.uv1_offset = Vector3.ZERO
-		return
-	# Interior mirror: the rear camera looks backwards, so its image is
-	# horizontally reversed. One single horizontal flip lives here, on the
-	# mirror quad (uv 1-u). Nothing else flips this material, so the mirror
-	# is not mirrored twice and the world behind is not shown back-to-front.
-	if center.albedo_texture != tex:
-		center.albedo_texture = tex
-	center.uv1_scale = Vector3(-1.0, 1.0, 1.0)
-	center.uv1_offset = Vector3(1.0, 0.0, 0.0)
+	center.albedo_texture = tex if tex else menu.get_texture()
+	center.uv1_scale.x = -1.0 if tex else 1.0  # mirrored like a real camera
+	center.uv1_offset.x = 1.0 if tex else 0.0
 
 func _build_skids() -> void:
 	var mesh := PlaneMesh.new()
