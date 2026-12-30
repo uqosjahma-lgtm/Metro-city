@@ -6,7 +6,8 @@ var main: Node3D
 var open := false
 var tab := 0  # 0 map, 1 YouTube, 2 settings
 var runtime
-var web_shown := false
+var web_state := 0  # 0 hidden, 1 tablet, 2 driving screen
+var pip := false
 
 func setup(c: VehicleBody3D, m: Node3D) -> void:
 	car = c
@@ -33,34 +34,53 @@ func link_rect() -> Rect2:  # where a tap means "open YouTube"
 func _input(e: InputEvent) -> void:
 	if not (e is InputEventScreenTouch and e.pressed):
 		return
+	if pip and not open and not main.rear.view.visible:
+		if _mini(0).has_point(e.position):
+			pip = false
+			return
+		if _mini(1).has_point(e.position):
+			pip = false
+			open = true
+			return
 	if not _shown():
 		if not open and car.cockpit.youtube_rect().grow(12).has_point(e.position):
 			open = true
 			tab = 1
+			pip = false
 		return
 	for i in 3:
 		if _icon(i).has_point(e.position):
 			tab = i
 	if _icon(3).has_point(e.position):
 		open = false
+		pip = tab == 1 and runtime != null
 	if tab == 2 and _button().has_point(e.position):
 		main._set_quality((main.quality + 1) % 3)
 
+func _screen() -> Rect2:  # video screen while driving: right of the road, above the pedals
+	return Rect2(get_viewport_rect().size.x - 500, 108, 470, 250)
+
+func _mini(i: int) -> Rect2:  # 0 close, 1 enlarge
+	return Rect2(_screen().position + Vector2(-64, i * 62), Vector2(56, 54))
+
 func _process(_d: float) -> void:
-	var want: bool = runtime != null and _shown() and tab == 1
-	if want != web_shown:
-		web_shown = want
+	var state := 0
+	if runtime != null and not main.rear.view.visible:
+		if _shown() and tab == 1:
+			state = 1
+		elif pip or (open and tab == 1 and not main.hud.interior):
+			state = 2
+	if state != web_state:
+		web_state = state
 		var view = JavaClassWrapper.wrap("com.example.metrocity.Web")  # Web.java
-		if view == null:
-			return
-		if want:
-			var k := Vector2(DisplayServer.window_get_size()) / get_viewport_rect().size
-			var w := _window()
-			var p := (w.position + Vector2(82, 10)) * k
-			var size_px := (w.size - Vector2(92, 20)) * k
-			view.show(runtime.getActivity(), int(p.x), int(p.y), int(size_px.x), int(size_px.y))
-		else:
-			view.hide(runtime.getActivity())
+		if view != null:
+			if state == 0:
+				view.hide(runtime.getActivity())
+			else:
+				var w := _window()
+				var area := _screen() if state == 2 else Rect2(w.position + Vector2(82, 10), w.size - Vector2(92, 20))
+				var k := Vector2(DisplayServer.window_get_size()) / get_viewport_rect().size
+				view.show(runtime.getActivity(), int(area.position.x * k.x), int(area.position.y * k.y), int(area.size.x * k.x), int(area.size.y * k.y), state == 2)
 	queue_redraw()
 
 func _box(r: Rect2, color: Color, radius: int) -> void:
@@ -75,6 +95,11 @@ func _say(t: String, center: Vector2, size: int) -> void:
 	draw_string(ThemeDB.fallback_font, center + Vector2(-150, size * 0.35), t, HORIZONTAL_ALIGNMENT_CENTER, 300, size)
 
 func _draw() -> void:
+	if web_state == 2:
+		_box(_screen().grow(8), Color(0.02, 0.02, 0.03), 16)  # bezel
+		for i in 2:
+			_box(_mini(i), Color(0.06, 0.07, 0.1, 0.85), 14)
+			_say(["X", "[ ]"][i], _mini(i).get_center(), 24)
 	if not _shown():
 		return
 	var w := _window()

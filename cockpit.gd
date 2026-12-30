@@ -7,6 +7,8 @@ const C := Vector3(-0.435, 0.22, -0.555)  # wheel center, model space
 var axis := Vector3(0, 0.437, 0.9).normalized()  # points at the driver
 var car: VehicleBody3D
 var pivot := Node3D.new()
+var cabin := Node3D.new()
+var wheel_angle := 0.0
 var screen := Node3D.new()
 var cluster: SubViewport
 var menu: SubViewport
@@ -28,6 +30,7 @@ func setup(c: VehicleBody3D, model: Node3D) -> void:
 	for n in ["Object_12", "Object_15", "Object_31", "Object_32"]:
 		_trim(model, model.find_child(n, true, false) as MeshInstance3D)
 	_build_screen()
+	_build_cabin()
 	_build_skids()
 
 func _split(model: Node3D, mi: MeshInstance3D) -> void:
@@ -143,6 +146,81 @@ func _dial(c: Control, p: Vector2, value: float, label: String, num: String) -> 
 	_text(c, num, p + Vector2(0, 40), 26, ink)
 	_text(c, label, p + Vector2(0, 58), 14, ink)
 
+func _mat(color: Color, metal := 0.0, rough := 0.8) -> StandardMaterial3D:
+	var m := StandardMaterial3D.new()
+	m.albedo_color = color
+	m.metallic = metal
+	m.roughness = rough
+	return m
+
+func _part(size: Vector3, pos: Vector3, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var box := BoxMesh.new()
+	box.size = size
+	box.material = m
+	mi.mesh = box
+	mi.position = pos
+	cabin.add_child(mi)
+
+func _knob(radius: float, height: float, pos: Vector3, m: Material) -> void:
+	var mi := MeshInstance3D.new()
+	var c := CylinderMesh.new()
+	c.top_radius = radius
+	c.bottom_radius = radius
+	c.height = height
+	c.material = m
+	mi.mesh = c
+	mi.position = pos
+	cabin.add_child(mi)
+
+# the GLB has almost no dashboard, so these parts are added (interior view only)
+func _build_cabin() -> void:
+	car.add_child(cabin)
+	var black := _mat(Color(0.11, 0.11, 0.12), 0.0, 0.9)
+	var tan := _mat(Color(0.68, 0.48, 0.3), 0.0, 0.6)
+	var steel := _mat(Color(0.7, 0.71, 0.73), 0.85, 0.3)
+	var gloss := _mat(Color(0.03, 0.03, 0.035), 0.3, 0.1)
+	var stitch := _mat(Color(0.95, 0.85, 0.65))
+	var light := _mat(Color(0.2, 0.7, 1.0))
+	light.emission_enabled = true
+	light.emission = Color(0.2, 0.7, 1.0)
+	_part(Vector3(1.56, 0.05, 0.34), Vector3(0, 0.69, 0.84), black)  # dash top
+	_part(Vector3(1.56, 0.1, 0.06), Vector3(0, 0.64, 0.69), black)
+	_part(Vector3(1.56, 0.045, 0.02), Vector3(0, 0.575, 0.655), steel)  # metal strip
+	_part(Vector3(1.56, 0.006, 0.012), Vector3(0, 0.548, 0.65), light)  # ambient light
+	_part(Vector3(1.56, 0.2, 0.08), Vector3(0, 0.44, 0.7), tan)  # lower dash
+	_part(Vector3(1.5, 0.004, 0.006), Vector3(0, 0.52, 0.656), stitch)
+	_part(Vector3(0.4, 0.12, 0.012), Vector3(-0.47, 0.44, 0.655), black)  # glovebox
+	_part(Vector3(0.38, 0.11, 0.012), Vector3(-0.47, 0.44, 0.65), tan)
+	_part(Vector3(0.1, 0.016, 0.014), Vector3(-0.47, 0.475, 0.642), steel)
+	for x in [0.69, 0.11, -0.11, -0.69]:  # air vents
+		_part(Vector3(0.14, 0.075, 0.02), Vector3(x, 0.635, 0.65), steel)
+		_part(Vector3(0.12, 0.058, 0.022), Vector3(x, 0.635, 0.647), gloss)
+		for k in [-0.018, 0.0, 0.018]:
+			_part(Vector3(0.118, 0.004, 0.006), Vector3(x, 0.635 + k, 0.634), steel)
+		_knob(0.008, 0.02, Vector3(x, 0.635, 0.628), steel)
+	_part(Vector3(0.28, 0.2, 1.0), Vector3(0, 0.34, 0.14), black)  # center console
+	for x in [-0.14, 0.14]:
+		_part(Vector3(0.012, 0.014, 0.98), Vector3(x, 0.445, 0.14), steel)
+	_part(Vector3(0.18, 0.008, 0.16), Vector3(0, 0.444, 0.52), gloss)  # phone pad
+	_part(Vector3(0.22, 0.008, 0.28), Vector3(0, 0.444, 0.26), gloss)
+	_knob(0.042, 0.035, Vector3(0, 0.465, 0.31), steel)  # drive selector
+	_knob(0.03, 0.01, Vector3(0, 0.488, 0.31), gloss)
+	for z in [0.08, -0.02]:
+		_knob(0.04, 0.006, Vector3(0, 0.444, z), steel)
+		_knob(0.033, 0.008, Vector3(0, 0.445, z), black)
+	_part(Vector3(0.26, 0.08, 0.34), Vector3(0, 0.48, -0.24), tan)  # armrest
+	_part(Vector3(1.6, 0.03, 2.1), Vector3(0, 0.14, -0.05), black)  # floor
+	for side in [-1.0, 1.0]:  # door trims
+		_part(Vector3(0.05, 0.46, 1.25), Vector3(side * 0.81, 0.4, 0.05), tan)
+		_part(Vector3(0.06, 0.1, 1.25), Vector3(side * 0.8, 0.66, 0.05), black)
+		_part(Vector3(0.012, 0.035, 1.2), Vector3(side * 0.768, 0.595, 0.05), steel)
+		_part(Vector3(0.11, 0.05, 0.55), Vector3(side * 0.75, 0.47, -0.02), black)  # armrest
+		_part(Vector3(0.018, 0.022, 0.13), Vector3(side * 0.77, 0.55, 0.27), steel)  # handle
+		_knob(0.075, 0.012, Vector3(side * 0.78, 0.33, 0.45), steel)
+		for y in [0.27, 0.34]:
+			_part(Vector3(0.004, 0.004, 1.1), Vector3(side * 0.783, y, 0.05), stitch)
+
 func _paint_panel(c: Control) -> void:  # one curved glass panel for both screens
 	var box := StyleBoxFlat.new()
 	box.bg_color = Color(0.07, 0.08, 0.1)
@@ -194,6 +272,8 @@ func youtube_rect() -> Rect2:
 	if not screen.visible or center.albedo_texture != menu.get_texture() or cam == null:
 		return Rect2()
 	var t := screen.get_global_transform_interpolated()
+	if cam.is_position_behind(t * MID):
+		return Rect2()
 	var r := Rect2()
 	for i in 2:
 		var px: Vector2 = YT.position + YT.size * i
@@ -236,6 +316,7 @@ func _trim(model: Node3D, mi: MeshInstance3D) -> void:
 
 func set_interior(on: bool) -> void:
 	screen.visible = on
+	cabin.visible = on
 	cluster.render_target_update_mode = SubViewport.UPDATE_ALWAYS if on else SubViewport.UPDATE_DISABLED
 
 func show_rear(tex: Texture2D) -> void:  # null restores the menu
@@ -279,7 +360,8 @@ func _physics_process(_d: float) -> void:
 func _process(delta: float) -> void:
 	if car == null:
 		return
-	pivot.basis = Basis(axis, car.steering * 4.0)  # left is counter-clockwise
+	wheel_angle = lerpf(wheel_angle, car.steering * 4.0, 1.0 - exp(-18.0 * delta))
+	pivot.basis = Basis(axis, wheel_angle)  # left is counter-clockwise
 	var v := car.linear_velocity.dot(car.global_basis.z)
 	kmh = lerpf(kmh, car.linear_velocity.length() * 3.6, 1.0 - exp(-12.0 * delta))
 	gear = "N"

@@ -8,7 +8,7 @@ import android.webkit.*;
 public class Web {
 	private static WebView view;
 
-	public static void show(final Activity a, final int x, final int y, final int w, final int h) {
+	public static void show(final Activity a, final int x, final int y, final int w, final int h, final boolean videoOnly) {
 		a.runOnUiThread(() -> {
 			if (view == null) {
 				view = new WebView(a);
@@ -29,6 +29,14 @@ public class Web {
 				((ViewGroup) a.getWindow().getDecorView()).addView(view, w, h);
 				view.loadUrl("https://m.youtube.com");
 			}
+			ViewGroup.LayoutParams lp = view.getLayoutParams();
+			lp.width = w;
+			lp.height = h;
+			view.setLayoutParams(lp);
+			// small screen: the video fills it
+			view.evaluateJavascript("(function(){var s=document.getElementById('pip');"
+				+ "if(!s){s=document.createElement('style');s.id='pip';document.head.appendChild(s);}"
+				+ "s.textContent=" + (videoOnly ? "'video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;object-fit:contain;background:#000}'" : "''") + ";})()", null);
 			view.setX(x);
 			view.setY(y);
 		});
