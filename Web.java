@@ -1,14 +1,50 @@
 package com.example.metrocity;
 
+// Godot 4 (v2) Android plugin: real YouTube (WebView) drawn on top of the game.
+//
+// Why a plugin: Godot 4 APK exports have no WebView / in-app browser node.
+// A plain Java class (the old Web.java) is dead code - GDScript can only reach
+// Java through Engine.get_singleton("Web"), which needs:
+//   1) this class extends GodotPlugin and exposes @UsedByGodot methods
+//   2) <application> in AndroidManifest contains:
+//        <meta-data android:name="org.godotengine.plugin.v2.Web"
+//                   android:value="com.example.metrocity.Web" />
+//   3) Gradle build enabled on the Android export preset
+// Then in GDScript:
+//    if Engine.has_singleton("Web"):
+//        Engine.get_singleton("Web").show(x, y, w, h, true, videoId, true)
+
 import android.app.Activity;
 import android.view.ViewGroup;
-import android.webkit.*;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
 
-// YouTube inside the in-game tablet; never leaves the app
-public class Web {
-	private static WebView view;
+import org.godotengine.godot.Godot;
+import org.godotengine.godot.plugin.GodotPlugin;
+import org.godotengine.godot.plugin.UsedByGodot;
 
-	public static void show(final Activity a, final int x, final int y, final int w, final int h, final boolean videoOnly) {
+public class Web extends GodotPlugin {
+	private WebView view;
+
+	public Web(Godot godot) {
+		super(godot);
+	}
+
+	@Override
+	public String getPluginName() {
+		return "Web";
+	}
+
+	@UsedByGodot
+	public void show(final int x, final int y, final int w, final int h,
+			final boolean videoOnly, final String videoId, final boolean play) {
+		final Activity a = getActivity();
+		if (a == null) {
+			return;
+		}
 		a.runOnUiThread(() -> {
 			if (view == null) {
 				view = new WebView(a);
@@ -21,31 +57,66 @@ public class Web {
 				view.setWebViewClient(new WebViewClient() {
 					@Override
 					public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
-						// block intent:// and vnd.youtube:// which would open the app
 						String scheme = r.getUrl().getScheme();
 						return scheme == null || !scheme.startsWith("http");
 					}
 				});
-				((ViewGroup) a.getWindow().getDecorView()).addView(view, w, h);
-				view.loadUrl("https://m.youtube.com");
+				view.setBackgroundColor(0xFF000000);
+				ViewGroup root = (ViewGroup) a.getWindow().getDecorView();
+				root.addView(view, new ViewGroup.LayoutParams(w, h));
 			}
+			if (view.getParent() == null) {
+				ViewGroup root = (ViewGroup) a.getWindow().getDecorView();
+				root.addView(view, new ViewGroup.LayoutParams(w, h));
+			}
+			view.setVisibility(WebView.VISIBLE);
+			view.setX(x);
+			view.setY(y);
 			ViewGroup.LayoutParams lp = view.getLayoutParams();
 			lp.width = w;
 			lp.height = h;
 			view.setLayoutParams(lp);
-			// small screen: the video fills it
-			view.evaluateJavascript("(function(){var s=document.getElementById('pip');"
-				+ "if(!s){s=document.createElement('style');s.id='pip';document.head.appendChild(s);}"
-				+ "s.textContent=" + (videoOnly ? "'video{position:fixed!important;left:0!important;top:0!important;width:100vw!important;height:100vh!important;z-index:2147483647!important;object-fit:contain;background:#000}'" : "''") + ";})()", null);
-			view.setX(x);
-			view.setY(y);
+			String url = "https://www.youtube.com/embed/" + videoId
+					+ "?playsinline=1&rel=0&autoplay=" + (play ? "1" : "0");
+			String cur = view.getUrl();
+			if (cur == null || !cur.startsWith(url)) {
+				view.loadUrl(url);
+			}
+			view.evaluateJavascript("(function(){var s=document.getElementById('mc');"
+					+ "if(!s){s=document.createElement('style');s.id='mc';document.head.appendChild(s);}"
+					+ "s.textContent='html,body{margin:0;background:#000;overflow:hidden}"
+					+ "video{width:100vw!important;height:100vh!important;object-fit:contain!important}';})()", null);
 		});
 	}
 
-	// moved off-screen instead of destroyed, so the sound keeps playing
-	public static void hide(final Activity a) {
+	@UsedByGodot
+	public void hide() {
+		final Activity a = getActivity();
+		if (a == null) {
+			return;
+		}
 		a.runOnUiThread(() -> {
-			if (view != null) view.setX(-100000f);
+			if (view != null) {
+				view.setVisibility(WebView.GONE);
+			}
+		});
+	}
+
+	@UsedByGodot
+	public void close() {
+		final Activity a = getActivity();
+		if (a == null) {
+			return;
+		}
+		a.runOnUiThread(() -> {
+			if (view != null) {
+				ViewGroup parent = (ViewGroup) view.getParent();
+				if (parent != null) {
+					parent.removeView(view);
+				}
+				view.destroy();
+				view = null;
+			}
 		});
 	}
 }
