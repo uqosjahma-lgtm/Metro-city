@@ -24,7 +24,8 @@ func link_rect(rect = Rect2()) -> Rect2:
 	queue_redraw()
 	return get_rect()
 
-func get_rect() -> Rect2:
+func get_tablet_rect() -> Rect2:
+
 	if linked_rect.has_area():
 		return linked_rect
 	if is_open and card_rect.has_area():
