@@ -9,6 +9,7 @@ var axis := Vector3(0, 0.437, 0.9).normalized()  # points at the driver
 var car: VehicleBody3D
 var pivot := Node3D.new()
 var cabin := Node3D.new()
+var stock := true
 var wheel_angle := 0.0
 var screen := Node3D.new()
 var cluster: SubViewport
@@ -25,7 +26,7 @@ func setup(c: VehicleBody3D, model: Node3D) -> void:
 	pivot.position = C
 	pivot.physics_interpolation_mode = Node.PHYSICS_INTERPOLATION_MODE_OFF
 	model.add_child(pivot)
-	var stock: bool = c.choice == 0  # Jaecoo-only parts
+	stock = c.choice == 0  # Jaecoo-only parts
 	for n in (["Object_14", "Object_26", "Object_31"] if stock else []):
 		_split(model, model.find_child(n, true, false) as MeshInstance3D)
 	_lift_blacks(model)
@@ -34,11 +35,14 @@ func setup(c: VehicleBody3D, model: Node3D) -> void:
 	_build_screen()
 	if stock:
 		_build_cabin()
-	else:  # same digital screens, moved to this car's driver position
+	else:  # other cars keep their own dashboard: no screens, just more cabin light
 		screen.position += Cars.eye(c.choice) - Cars.eye(0)
 		for part in screen.get_children():
 			if part is MeshInstance3D:
-				part.mesh.material.no_depth_test = true
+				part.visible = false
+			elif part is OmniLight3D:
+				part.light_energy = 2.4
+				part.omni_range = 2.4
 	_build_skids()
 
 func _split(model: Node3D, mi: MeshInstance3D) -> void:
@@ -276,9 +280,15 @@ func _paint_menu(c: Control) -> void:
 
 # screen-space rectangle of the YouTube card, empty when it is not showing
 func youtube_rect() -> Rect2:
+	if not stock:  # a small button beside the readout
+		var v := get_viewport().get_visible_rect().size
+		return Rect2(v.x * 0.5 + 140, v.y * 0.36 - 40, 90, 60) if screen.visible else Rect2()
 	return _project(YT)
 
 func center_rect() -> Rect2:  # the whole in-car screen, in view coordinates
+	if not stock:  # video floats right of the road
+		var v := get_viewport().get_visible_rect().size
+		return Rect2(v.x - 500, 108, 470, 250) if screen.visible else Rect2()
 	return _project(Rect2(0, 0, 480, 300))
 
 func _project(area: Rect2) -> Rect2:

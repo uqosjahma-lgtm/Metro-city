@@ -174,6 +174,8 @@ func _physics_process(delta: float) -> void:
 func _process(delta: float) -> void:
 	hud.interior = cam_mode == 2
 	car.cockpit.set_interior(hud.interior)
+	var k = car.cockpit
+	hud.readout = [roundi(k.kmh), k.gear, roundi(k.rpm / 100.0) * 100] if hud.interior and not k.stock else []
 	var t := car.get_global_transform_interpolated()
 	var fwd := t.basis.z
 	if cam_mode == 2:  # inside

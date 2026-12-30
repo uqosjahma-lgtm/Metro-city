@@ -5,6 +5,7 @@ signal quality_pressed
 signal rev_pressed
 signal car_pressed
 var car_name := ""
+var readout := []  # [km/h, gear, rpm] for cars without our cluster
 var interior := false
 var look := Vector2.ZERO  # driver head: yaw, pitch
 var rev_on := false
@@ -141,6 +142,15 @@ func _draw() -> void:  # frosted-glass buttons with icons
 		if label != "":
 			draw_string(font, Vector2(r[id].position.x, r[id].end.y - 9), label, HORIZONTAL_ALIGNMENT_CENTER, r[id].size.x, 20, ink)
 	draw_set_transform(Vector2.ZERO)
+	if not readout.is_empty():
+		var c := Vector2(get_viewport_rect().size.x * 0.5, get_viewport_rect().size.y * 0.36)
+		draw_string_outline(font, c + Vector2(-100, 0), str(readout[0]), HORIZONTAL_ALIGNMENT_CENTER, 200, 56, 8, Color(0, 0, 0, 0.8))
+		draw_string(font, c + Vector2(-100, 0), str(readout[0]), HORIZONTAL_ALIGNMENT_CENTER, 200, 56)
+		var line := "km/h   %s   %d rpm" % [readout[1], readout[2]]
+		draw_string_outline(font, c + Vector2(-150, 26), line, HORIZONTAL_ALIGNMENT_CENTER, 300, 20, 6, Color(0, 0, 0, 0.8))
+		draw_string(font, c + Vector2(-150, 26), line, HORIZONTAL_ALIGNMENT_CENTER, 300, 20, Color(0.4, 0.85, 1.0))
+		draw_rect(Rect2(c + Vector2(140, -40), Vector2(90, 60)), Color(0.8, 0.04, 0.04, 0.85))
+		_poly(c + Vector2(185, -10), [Vector2(-10, -13), Vector2(14, 0), Vector2(-10, 13)], Color.WHITE)
 	draw_string(font, Vector2(30, 100), "Jaecoo J8 model by vinishows-1753d1 (Sketchfab), CC BY 4.0, modified", HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
 	draw_string(font, Vector2(30, 60), "%d km/h" % speed, HORIZONTAL_ALIGNMENT_LEFT, -1, 44)
 
