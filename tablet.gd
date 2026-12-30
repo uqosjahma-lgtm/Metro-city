@@ -34,10 +34,11 @@ func setup(_m = null, _c = null, _r = null) -> void:
 	if _r != null:
 		runtime = _r
 
-func link_rect(rect: Rect2, url: String = YOUTUBE_URL) -> void:
-	linked_rect = rect
-	if url != "":
-		linked_url = url
+func link_rect(rect = Rect2()) -> void:
+	if rect is Control:
+		linked_rect = (rect as Control).get_global_rect()
+	elif rect is Rect2:
+		linked_rect = rect
 	queue_redraw()
 
 func toggle() -> void:
@@ -128,15 +129,14 @@ func _input(e: InputEvent) -> void:
 
 	# تبويب يوتيوب
 	if tab == 1 and _button().has_point(pos):
-		var target_url := linked_url if linked_url != "" else YOUTUBE_URL
 		web_state = 1
-		emit_signal("youtube_requested", target_url)
+		emit_signal("youtube_requested", YOUTUBE_URL)
 		var web_node := _find_webview_node()
 		if web_node != null and web_node.has_method("load_url"):
-			web_node.call("load_url", target_url)
+			web_node.call("load_url", YOUTUBE_URL)
 			web_state = 2
 		else:
-			OS.shell_open(target_url)
+			OS.shell_open(YOUTUBE_URL)
 			web_state = 0
 		queue_redraw()
 		get_viewport().set_input_as_handled()
@@ -221,4 +221,3 @@ func _draw() -> void:
 			if hud != null and hud.get("quality_name") != null:
 				qname = str(hud.get("quality_name"))
 		_say(qname, _button().get_center(), 28)
-
