@@ -12,6 +12,7 @@ var cam_mode := 0
 var quality := 1
 var batches := {}
 var yaw := 0.0
+var rear
 
 func _ready() -> void:
 	_build_city()
@@ -49,6 +50,10 @@ func _ready() -> void:
 	var layer := CanvasLayer.new()
 	add_child(layer)
 	layer.add_child(hud)
+	rear = preload("res://rear.gd").new()
+	layer.add_child(rear)
+	rear.setup(car)
+	hud.rev_pressed.connect(func(): rear.manual = not rear.manual)
 	_set_quality(0 if OS.get_processor_count() <= 4 else (1 if OS.has_feature("web") else 2))
 
 func _set_quality(q: int) -> void:
@@ -150,18 +155,36 @@ func _physics_process(delta: float) -> void:
 	hud.speed = car.linear_velocity.length() * 3.6
 
 func _process(delta: float) -> void:
+	if hud.interior != (cam_mode == 2):
+		hud.interior = cam_mode == 2
+		_web_youtube(hud.interior)
+	car.cockpit.set_interior(hud.interior)
 	var t := car.get_global_transform_interpolated()
 	var fwd := t.basis.z
 	if cam_mode == 2:  # inside
-		car.cockpit.screen.visible = true
 		cam.global_position = t * Vector3(0.378, 1.05, -0.08)
 		cam.look_at(cam.global_position + t.basis * Vector3(0, -0.14, 1), t.basis.y)
 		cam.fov = 75.0
 		return
-	car.cockpit.screen.visible = false
 	var kmh: float = hud.speed
 	yaw = lerp_angle(yaw, atan2(fwd.x, fwd.z), 1.0 - exp(-5.0 * delta))
 	var back := Vector3(sin(yaw), 0, cos(yaw)) * (-1.0 if cam_mode == 0 else 1.0)
 	cam.global_position = t.origin + back * 7.2 + Vector3.UP * 2.7
 	cam.look_at(t.origin + Vector3.UP * 0.9)
 	cam.fov = lerpf(cam.fov, 68.0 + minf(kmh, 150.0) * 0.08, 1.0 - exp(-3.0 * delta))
+
+# a real HTML link, so the browser does not block the new tab
+func _web_youtube(on: bool) -> void:
+	if not OS.has_feature("web"):
+		return
+	JavaScriptBridge.eval("""
+		var a = document.getElementById('yt');
+		if (!a) {
+			a = document.createElement('a');
+			a.id = 'yt'; a.href = 'https://m.youtube.com'; a.target = '_blank'; a.rel = 'noopener noreferrer';
+			a.textContent = 'YouTube';
+			a.style.cssText = 'position:fixed;bottom:6px;left:50%;transform:translateX(-50%);padding:10px 18px;background:#c00;color:#fff;border-radius:10px;font:bold 16px sans-serif;z-index:10';
+			document.body.appendChild(a);
+		}
+		a.style.display = '""" + ("block" if on else "none") + """';
+	""", true)
